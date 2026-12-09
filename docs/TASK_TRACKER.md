@@ -19,7 +19,7 @@
 | Phase | Scope | Status Overview |
 |---|---|---|
 | **Phase 0** | Documentation, Requirements & Open Decisions | Blueprint complete (`P0-01`); stakeholder decisions `DEC-01`..`DEC-05` pending |
-| **Phase 1** | Foundation, GitHub, Flask, PostgreSQL, Migrations & Auth | **Completed** (local Git, Flask factory, PostgreSQL `users`, Auth, Reusable UI, 22 Pytest tests passing; remote GitHub branch protection pending remote setup) |
+| **Phase 1** | Foundation, GitHub, Flask, PostgreSQL, Migrations & Auth | **Completed** (local Git + `origin` remote configured, Flask factory, `run.py`, PostgreSQL `users`, Auth, Reusable UI, 24 Pytest tests passing; remote push & branch protection pending) |
 | **Phase 2** | Event Management & REST APIs | Pending |
 | **Phase 3** | AI Integration & Three-Agent Workflow | Pending |
 | **Phase 4** | Rule-Based Validation & Correction System | Pending |
@@ -47,10 +47,10 @@
 | ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
 |---|---|---|---|---|---|---|---|
 | **P1-01** | Initialize local Git repository, `.gitignore` (excluding `.env`), `README.md`, and modular repo folder structure | Critical | Phase 1 | Backend / Deployment Engineer | P0-01 | **Completed** | Verified `git status`, `.gitignore`, `README.md`, and modular `app/` layout on 2026-12-09 |
-| **P1-01b** | Configure GitHub remote repository and branch protection rules on `main` | High | Phase 1 | Deployment Engineer | P1-01 | **Pending** | Remote GitHub repository linked and `main` branch protection enabled (requires remote repo URL/credentials) |
-| **P1-02** | Create `.env.example`, `requirements.txt`, `pyproject.toml`, and Flask application factory (`Config`, structured logging, `/api/v1/health`) | Critical | Phase 1 | Backend Engineer | P1-01 | **Completed** | Verified startup validation, `/api/v1/health`, and log redaction via `tests/test_app_startup.py` (7 passed) |
-| **P1-03** | Configure PostgreSQL, SQLAlchemy, and Flask-Migrate (Alembic); implement `users` table migration | Critical | Phase 1 | Database Engineer | P1-02 | **Completed** | Verified `flask db upgrade` and `psql \d users` (`uuid` PK, `ix_users_lower_email`, `TIMESTAMPTZ`) |
-| **P1-04** | Implement registration, login, logout, session security, Argon2id hashing, CSRF, rate limiting, profile/settings, error pages, and reusable UI components | Critical | Phase 1 | Backend + Frontend Engineer | P1-03 | **Completed** | Verified via `pytest` (22/22 tests passing across auth, CSRF, rate limit, error pages, and HTML/static UI). Note: Live Chrome visual check not run (`chrome_devtools` MCP unavailable) |
+| **P1-01b** | Configure GitHub remote `origin` (`PromptWars-x-syntax-squad.git`) and branch protection rules on `main` | High | Phase 1 | Deployment Engineer | P1-01 | **Pending** | Remote `origin` configured locally; pushing and GitHub branch protection rules await user/remote setup |
+| **P1-02** | Create `.env.example`, `requirements.txt`, `pyproject.toml`, `run.py`, and Flask application factory (`Config`, structured logging, `/api/v1/health`) | Critical | Phase 1 | Backend Engineer | P1-01 | **Completed** | Verified startup validation, `DATABASE_URL` normalization, `ProxyFix`, `run.py`, `/api/v1/health`, and log redaction via `tests/test_app_startup.py` (9 passed) |
+| **P1-03** | Configure PostgreSQL, SQLAlchemy, and Flask-Migrate (Alembic); implement `users` table migration | Critical | Phase 1 | Database Engineer | P1-02 | **Completed** | Verified `flask --app run db current` (`152666695aa9`) and `psql \d users` (`uuid` PK, `ix_users_lower_email`, `TIMESTAMPTZ`) |
+| **P1-04** | Implement registration, login, logout, session security, Argon2id hashing, CSRF, rate limiting, profile/settings, error pages, and reusable UI components | Critical | Phase 1 | Backend + Frontend Engineer | P1-03 | **Completed** | Verified via `pytest` (24/24 tests passing across auth, CSRF, rate limit, error pages, and HTML/static UI). Manual browser UI testing pending user verification |
 
 ---
 

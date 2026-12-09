@@ -39,7 +39,7 @@ PromptWars-x-syntax-squad/
 ├── .gitignore                   # Excludes `.env`, `.venv/`, caches, and logs
 ├── pyproject.toml               # Pytest configuration
 ├── requirements.txt             # Pinned Python dependencies
-└── wsgi.py                      # WSGI entrypoint (`create_app()`)
+└── run.py                       # Unified entry point (`python run.py` & `gunicorn run:app`)
 ```
 
 ---
@@ -77,14 +77,19 @@ Required variables:
 
 ### 4. Run Database Migrations
 ```bash
-flask --app wsgi db upgrade
+flask --app run db upgrade
 ```
 
 ### 5. Run the Development Server
 ```bash
-flask --app wsgi run --debug
+python run.py
 ```
 Open `http://127.0.0.1:5000` in your browser.
+
+For production WSGI serving:
+```bash
+gunicorn run:app
+```
 
 ---
 

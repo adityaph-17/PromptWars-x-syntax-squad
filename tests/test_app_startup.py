@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app import create_app
-from app.config import ConfigurationError
+from app.config import ConfigurationError, normalize_database_url
 from app.logging_config import redact_sensitive_text
 
 
@@ -78,3 +78,33 @@ def test_sensitive_log_redaction():
     assert "abc.def.ghi" not in redacted
     assert "password=[REDACTED]" in redacted
     assert "token=[REDACTED]" in redacted
+
+
+def test_normalize_database_url_handles_cloud_schemes():
+    assert (
+        normalize_database_url("postgres://user:pass@host:5432/db")
+        == "postgresql+psycopg://user:pass@host:5432/db"
+    )
+    assert (
+        normalize_database_url("postgresql://user:pass@host:5432/db")
+        == "postgresql+psycopg://user:pass@host:5432/db"
+    )
+    assert (
+        normalize_database_url("postgresql+psycopg://user:pass@host:5432/db")
+        == "postgresql+psycopg://user:pass@host:5432/db"
+    )
+
+
+def test_run_py_entrypoint_exports_app(monkeypatch):
+    import importlib
+    import os
+
+    monkeypatch.setenv("FLASK_ENV", "testing")
+    monkeypatch.setenv("SECRET_KEY", "test-suite-cryptographic-secret-key-at-least-32-chars")
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        os.getenv("TEST_DATABASE_URL", "postgresql+psycopg://aditya@127.0.0.1:5432/agent_trio_test"),
+    )
+    run_module = importlib.import_module("run")
+    assert run_module.app is not None
+    assert run_module.app.name == "app"

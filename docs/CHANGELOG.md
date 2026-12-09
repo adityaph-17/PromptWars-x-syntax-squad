@@ -12,6 +12,29 @@ All notable documentation, architecture, database, and implementation changes to
 
 ---
 
+## [0.2.1] - 2026-12-09 (Phase 1 Review & Deployment Adjustments)
+
+### Added
+- Added unified root entry point `run.py` supporting both `python run.py` (development) and `gunicorn run:app` / `flask --app run` (WSGI/CLI).
+- Added `normalize_database_url()` in `app/config.py` to normalize `postgres://` and `postgresql://` URIs to `postgresql+psycopg://` for `psycopg` v3 compatibility.
+- Enabled `ProxyFix` middleware in `app/__init__.py` for non-debug/non-testing environments behind reverse proxies.
+- Added unit tests for `normalize_database_url()` and `run.py` export in `tests/test_app_startup.py` (total: 24 passing tests).
+
+### Modified
+- Updated `README.md` to use `run.py` (`python run.py`, `flask --app run db upgrade`, `gunicorn run:app`).
+- Updated `migrations/env.py` `get_engine()` to prefer `db.engine` over deprecated `db.get_engine()`.
+
+### Fixed
+- Eliminated Flask-SQLAlchemy `get_engine()` deprecation warning during migrations/tests.
+
+### Database Changes
+- *None.*
+
+### Removed
+- Removed redundant root `wsgi.py` in favor of the single `run.py` entry point.
+
+---
+
 ## [0.2.0] - 2026-12-09 (Phase 1 — Foundation & Core Architecture)
 
 ### Added

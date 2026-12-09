@@ -7,8 +7,9 @@ from typing import Any
 
 from dotenv import load_dotenv
 from flask import Flask
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-from app.config import resolve_config_class
+from app.config import normalize_database_url, resolve_config_class
 from app.errors import register_error_handlers
 from app.extensions import csrf, db, migrate
 from app.logging_config import configure_logging
@@ -40,8 +41,15 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     if test_config:
         app.config.update(test_config)
 
+    app.config["SQLALCHEMY_DATABASE_URI"] = normalize_database_url(
+        app.config.get("SQLALCHEMY_DATABASE_URI", "")
+    )
+
     # Fail fast on missing/unsafe configuration
     config_cls.validate(app.config)
+
+    if not app.debug and not app.testing:
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
 
     configure_logging(app.logger, app.config["LOG_LEVEL"])
 

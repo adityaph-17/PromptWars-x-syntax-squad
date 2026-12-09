@@ -112,6 +112,16 @@ CONFIG_BY_ENV: dict[str, type[BaseConfig]] = {
 }
 
 
+def normalize_database_url(raw_url: str) -> str:
+    """Normalize PostgreSQL URLs to the psycopg3 SQLAlchemy dialect."""
+    cleaned = (raw_url or "").strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+    return cleaned
+
+
 def resolve_config_class(env_name: str | None = None) -> type[BaseConfig]:
     """Resolve configuration class from FLASK_ENV, failing on unknown values."""
     resolved = (env_name or os.getenv("FLASK_ENV") or "development").strip().lower()
