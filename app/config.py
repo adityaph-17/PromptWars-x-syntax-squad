@@ -46,6 +46,15 @@ class BaseConfig:
     # Logging
     LOG_LEVEL: str = "INFO"
 
+    # AI Integration (Phase 3 — Groq)
+    AI_PROVIDER: str = "groq"
+    GROQ_API_KEY_1: str = ""
+    GROQ_API_KEY_2: str = ""
+    GROQ_API_KEY_3: str = ""
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
+    GROQ_TIMEOUT: float = 45.0
+    GROQ_MAX_RETRIES: int = 2
+
     @classmethod
     def validate(cls, config_mapping: dict[str, Any]) -> None:
         """Validate essential startup settings and fail fast on missing/unsafe values."""

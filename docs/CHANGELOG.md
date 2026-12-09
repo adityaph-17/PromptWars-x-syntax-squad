@@ -8,7 +8,41 @@ All notable documentation, architecture, database, and implementation changes to
 
 ## [Unreleased]
 
-- *Phase 3+ features (Groq Three-Agent AI Workflow, Rule Validation, Plan Versioning, Team RBAC) remain planned and unimplemented.*
+- *Phase 4+ features (Deterministic Rule Validation Engine, Bounded 3-Attempt Correction Loop, Team Collaboration RBAC, Cloud Deployment) remain planned and unimplemented.*
+
+---
+
+## [0.5.0] - 2026-12-09 (Phase 3 — Groq Integration & Three-Agent AI Workflow)
+
+### Added
+- **Groq SDK & Environment Configuration:**
+  - Added `groq==1.0.0` to `requirements.txt` and added `AI_PROVIDER=groq`, `GROQ_API_KEY_1..3`, `GROQ_MODEL=openai/gpt-oss-120b`, `GROQ_TIMEOUT=45`, `GROQ_MAX_RETRIES=2` placeholders to `.env.example`, `app/config.py`, and `app/__init__.py`.
+  - Extended `redact_sensitive_text()` (`app/logging_config.py`) to redact `gsk_*` Groq API keys automatically.
+- **Database Models & Migration (`agent_runs`, `agent_logs`, `event_plans`):**
+  - Created `AgentRun`, `AgentLog`, and `EventPlan` models (`app/models/ai.py`) with `agent_runs` and `plans` relationships on `Event` (`app/models/event.py`).
+  - Added and applied Alembic migration `migrations/versions/f203d9c4460a_create_agent_runs_agent_logs_and_event_.py` including partial unique indexes `uq_agent_runs_active_event` (active-run duplicate guard) and `uq_event_plans_current_event`.
+- **Structured Agent Schemas, Groq Client & Agents:**
+  - Added strict Pydantic contracts (`MastermindOutput`, `WorkhorseOutput`, `DevilsAdvocateOutput` and nested item schemas) in `app/schemas/ai.py`, enforcing `price_source == "ai_estimate"` and `backend_validation_required == True` and prohibiting unverified `"approved"` review statuses.
+  - Added reusable `GroqClient` (`app/ai/client.py`) with strict `json_schema` enforcement, bounded transient retries (`APITimeoutError`, `RateLimitError`, 5xx/connection errors), fast failures on auth/bad-request/malformed-JSON/Pydantic errors, token accounting, and key redaction.
+  - Added versioned prompts (`app/ai/prompts.py`) and independent `MastermindAgent` (`GROQ_API_KEY_1`), `WorkhorseAgent` (`GROQ_API_KEY_2`), and `DevilsAdvocateAgent` (`GROQ_API_KEY_3`) classes (`app/ai/agents.py`).
+- **Orchestrator, REST APIs & AI Planning Studio UI:**
+  - Added `app/services/ai_orchestrator.py` executing sequential `Mastermind -> Workhorse -> Devil's Advocate`, duplicate active-run protection (`409 DUPLICATE_RUN`), versioned draft `EventPlan` creation (`ai_verified=False`), and failure isolation that persists failed `AgentRun`/`AgentLog` records without saving partial plans.
+  - Added authenticated, CSRF-protected, ownership-scoped (`404` cross-user) endpoints under both `/api/events/<event_id>/...` and `/api/v1/events/<event_id>/...` in `app/routes/api_v1.py`: `POST /ai/runs`, `GET /ai/runs`, `GET /ai/runs/<run_id>`, `GET /plans`, `GET /plans/latest`, `GET /plans/<plan_id>`.
+  - Integrated the interactive Bordeaux/Green/Cream **AI Planning Studio** into `app/templates/events/detail.html`, `app/routes/web.py`, `app/templates/base.html` (`<meta name="csrf-token">`), `app/static/js/main.js` (`initAiStudio`), and `app/static/css/main.css`.
+- **Automated Tests:**
+  - Added `tests/test_ai_phase3.py` (8 mocked tests covering schemas, independent agents & key slots, malformed JSON, bounded timeout/429 retries, auth error redaction, full orchestration, version rotation, mid-run failure recovery, `409` duplicate block, `401`/`400`/`404` security, and AI Studio HTML rendering). Verified `44/44` total tests passing in Pytest.
+
+### Modified
+- Updated `docs/PROJECT_PLAN.md` (`DEC-02` confirmed as `openai/gpt-oss-120b`, updated `.env.example` & screen status table), `docs/TASK_TRACKER.md` (`P0-02`, `P3-01`..`P3-05`), and `docs/CHANGELOG.md`.
+
+### Fixed
+- Added optional `include_outputs: bool = True` parameter to `EventPlan.to_dict()` (`app/models/ai.py`) so `GET /api/events/<event_id>/plans` returns lightweight version summaries cleanly.
+
+### Database Changes
+- Added PostgreSQL tables `agent_runs`, `agent_logs`, and `event_plans` via Alembic migration `f203d9c4460a`.
+
+### Removed
+- Replaced the static Phase 2 "Coming Next / AI Planning Studio" aside on `app/templates/events/detail.html` with the interactive Phase 3 AI Planning Studio.
 
 ---
 

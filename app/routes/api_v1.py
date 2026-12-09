@@ -17,6 +17,18 @@ from app.schemas.auth import (
 from app.schemas.event import EventCreateInput, EventPatchInput, EventUpdateInput
 from app.security.decorators import load_current_user, login_required
 from app.security.rate_limit import login_rate_limiter
+from app.services.ai_orchestrator import (
+    AgentRunNotFoundError,
+    DuplicateAgentRunError,
+    EventPlanNotFoundError,
+    get_event_agent_run,
+    get_event_plan,
+    get_latest_event_plan,
+    list_event_agent_runs,
+    list_event_plans,
+    map_ai_error_to_http,
+    run_event_planning,
+)
 from app.services.auth_service import (
     DuplicateEmailError,
     InvalidCredentialsError,
@@ -330,3 +342,155 @@ def api_delete_event(event_id: str):
     delete_event(event, user.id)
     current_app.logger.info("Event deleted id=%s owner=%s", event_id, user.id)
     return jsonify({"data": {"deleted": True, "event_id": event_id}}), 200
+
+
+# ==============================================================================
+# Phase 3: Groq Three-Agent AI Workflow REST Endpoints
+# ==============================================================================
+
+
+@api_v1_bp.post("/events/<string:event_id>/ai/runs")
+@api_events_bp.post("/events/<string:event_id>/ai/runs")
+@login_required
+def api_start_event_ai_run(event_id: str):
+    """Start a Mastermind -> Workhorse -> Devil's Advocate AI run for an owned event."""
+    event, err_response = _load_owned_event_or_error(event_id)
+    if err_response is not None:
+        return err_response
+
+    user = load_current_user()
+    try:
+        outcome = run_event_planning(event.id, user.id)
+    except DuplicateAgentRunError as exc:
+        return json_error("DUPLICATE_RUN", str(exc), 409)
+    except (EventNotFoundError, EventPermissionError):
+        return json_error("NOT_FOUND", "Event not found.", 404)
+
+    if not outcome.succeeded:
+        code, status_code = map_ai_error_to_http(outcome.error)
+        current_app.logger.warning(
+            "AI run failed id=%s event=%s code=%s stage=%s",
+            outcome.run.id,
+            event.id,
+            code,
+            outcome.run.current_stage,
+        )
+        return json_error(
+            code,
+            outcome.error.user_message,
+            status_code,
+            details={"run": outcome.run.to_dict(include_logs=True)},
+        )
+
+    current_app.logger.info(
+        "AI run completed id=%s event=%s plan_id=%s version=%s tokens=%s",
+        outcome.run.id,
+        event.id,
+        outcome.plan.id,
+        outcome.plan.version_number,
+        outcome.run.total_tokens,
+    )
+    return (
+        jsonify(
+            {
+                "data": {
+                    "run": outcome.run.to_dict(include_logs=True),
+                    "plan": outcome.plan.to_dict(),
+                }
+            }
+        ),
+        201,
+    )
+
+
+@api_v1_bp.get("/events/<string:event_id>/ai/runs")
+@api_events_bp.get("/events/<string:event_id>/ai/runs")
+@login_required
+def api_list_event_ai_runs(event_id: str):
+    """List agent execution history for an owned event."""
+    user = load_current_user()
+    try:
+        runs = list_event_agent_runs(event_id, user.id)
+    except (EventNotFoundError, EventPermissionError):
+        return json_error("NOT_FOUND", "Event not found.", 404)
+
+    return (
+        jsonify(
+            {
+                "data": {
+                    "runs": [run.to_dict(include_logs=True) for run in runs],
+                    "count": len(runs),
+                }
+            }
+        ),
+        200,
+    )
+
+
+@api_v1_bp.get("/events/<string:event_id>/ai/runs/<string:run_id>")
+@api_events_bp.get("/events/<string:event_id>/ai/runs/<string:run_id>")
+@login_required
+def api_get_event_ai_run(event_id: str, run_id: str):
+    """Retrieve execution status and individual agent logs for a specific AI run."""
+    user = load_current_user()
+    try:
+        run = get_event_agent_run(event_id, run_id, user.id)
+    except (EventNotFoundError, EventPermissionError, AgentRunNotFoundError):
+        return json_error("NOT_FOUND", "Agent run not found.", 404)
+
+    return jsonify({"data": {"run": run.to_dict(include_logs=True)}}), 200
+
+
+@api_v1_bp.get("/events/<string:event_id>/plans")
+@api_events_bp.get("/events/<string:event_id>/plans")
+@login_required
+def api_list_event_plans(event_id: str):
+    """List all saved AI plan versions for an owned event."""
+    user = load_current_user()
+    try:
+        plans = list_event_plans(event_id, user.id)
+    except (EventNotFoundError, EventPermissionError):
+        return json_error("NOT_FOUND", "Event not found.", 404)
+
+    return (
+        jsonify(
+            {
+                "data": {
+                    "plans": [plan.to_dict(include_outputs=False) for plan in plans],
+                    "count": len(plans),
+                }
+            }
+        ),
+        200,
+    )
+
+
+@api_v1_bp.get("/events/<string:event_id>/plans/latest")
+@api_events_bp.get("/events/<string:event_id>/plans/latest")
+@login_required
+def api_get_latest_event_plan(event_id: str):
+    """Retrieve the latest generated plan for an owned event."""
+    user = load_current_user()
+    try:
+        plan = get_latest_event_plan(event_id, user.id)
+    except (EventNotFoundError, EventPermissionError):
+        return json_error("NOT_FOUND", "Event not found.", 404)
+
+    if plan is None:
+        return json_error("PLAN_NOT_FOUND", "No AI plan has been generated for this event yet.", 404)
+
+    return jsonify({"data": {"plan": plan.to_dict()}}), 200
+
+
+@api_v1_bp.get("/events/<string:event_id>/plans/<string:plan_id>")
+@api_events_bp.get("/events/<string:event_id>/plans/<string:plan_id>")
+@login_required
+def api_get_event_plan(event_id: str, plan_id: str):
+    """Retrieve a specific generated plan version for an owned event."""
+    user = load_current_user()
+    try:
+        plan = get_event_plan(event_id, plan_id, user.id)
+    except (EventNotFoundError, EventPermissionError, EventPlanNotFoundError):
+        return json_error("NOT_FOUND", "Event plan not found.", 404)
+
+    return jsonify({"data": {"plan": plan.to_dict()}}), 200

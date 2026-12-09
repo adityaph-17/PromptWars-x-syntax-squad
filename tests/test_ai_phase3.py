@@ -1,0 +1,740 @@
+"""Automated Phase 3 tests for Groq integration, three-agent workflow, persistence, and APIs."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime, timezone
+from decimal import Decimal
+from types import SimpleNamespace
+
+import groq
+import httpx
+import pytest
+from pydantic import ValidationError
+
+from app.ai import (
+    AIAuthenticationError,
+    AIConfigurationError,
+    AIRateLimitError,
+    AITimeoutError,
+    AIValidationError,
+    DevilsAdvocateAgent,
+    GroqClient,
+    MastermindAgent,
+    WorkhorseAgent,
+)
+from app.extensions import db
+from app.logging_config import redact_sensitive_text
+from app.models.ai import AgentLog, AgentRun, EventPlan
+from app.models.event import Event
+from app.schemas.ai import DevilsAdvocateOutput, MastermindOutput, WorkhorseOutput
+from app.services.ai_orchestrator import run_event_planning
+
+
+# ==============================================================================
+# Valid Sample Payloads & Mock Helpers
+# ==============================================================================
+
+
+def _sample_mastermind_dict() -> dict:
+    return {
+        "event_analysis": (
+            "Mid-sized product summit for 150 attendees requiring AV setup, "
+            "catering, speaker coordination, and strict registration flow."
+        ),
+        "planning_strategy": (
+            "Anchor venue logistics and keynote AV early, maintain a 10% contingency "
+            "reserve, and sequence vendor bookings by long-lead dependency."
+        ),
+        "task_categories": [
+            {
+                "name": "Venue & AV",
+                "priority": "critical",
+                "description": "Main auditorium rental, microphones, projection, and livestreaming.",
+                "target_budget_share_percent": 45.0,
+            },
+            {
+                "name": "Catering & Hospitality",
+                "priority": "high",
+                "description": "Breakfast, lunch buffet, hydration, and dietary accommodations.",
+                "target_budget_share_percent": 35.0,
+            },
+            {
+                "name": "Contingency Buffer",
+                "priority": "medium",
+                "description": "Reserve allocation for unexpected onsite vendor overtime or staffing.",
+                "target_budget_share_percent": 20.0,
+            },
+        ],
+        "dependencies": [
+            {
+                "task": "Stage lighting cue sheet",
+                "depends_on": "Venue technical walkthrough",
+                "reason": "Ceiling rigging points and power load limits must be verified onsite first.",
+            }
+        ],
+        "assumptions": [
+            "Venue includes tables and seating for 150 guests.",
+            "Speakers deliver slide decks 48 hours prior to event start.",
+        ],
+        "instructions_for_workhorse": [
+            "Schedule load-in and sound check before guest registration opens.",
+            "Keep every budget category explicitly marked as ai_estimate.",
+        ],
+    }
+
+
+def _sample_workhorse_dict() -> dict:
+    return {
+        "plan_summary": (
+            "Full execution blueprint covering morning setup, registration, keynote "
+            "sessions, catering service, breakdown, and AI-estimated budget categories."
+        ),
+        "currency": "USD",
+        "schedule_items": [
+            {
+                "title": "Venue Load-In and AV Soundcheck",
+                "category": "Venue & AV",
+                "start_offset_minutes": 0,
+                "duration_minutes": 90,
+                "assigned_role": "Production Lead",
+                "notes": "Test wireless mics and backup HDMI feeds.",
+            },
+            {
+                "title": "Registration & Keynote Session",
+                "category": "Program",
+                "start_offset_minutes": 90,
+                "duration_minutes": 150,
+                "assigned_role": "Event Host",
+                "notes": "Badges scanned at main foyer.",
+            },
+        ],
+        "budget_allocations": [
+            {
+                "category": "Venue & AV",
+                "estimated_amount": 6500.00,
+                "price_source": "ai_estimate",
+                "rationale": "Estimated auditorium and basic AV package for 150 attendees.",
+            },
+            {
+                "category": "Catering & Hospitality",
+                "estimated_amount": 5250.00,
+                "price_source": "ai_estimate",
+                "rationale": "Estimated $35 per guest refreshments and boxed lunch.",
+            },
+            {
+                "category": "Contingency Buffer",
+                "estimated_amount": 1500.00,
+                "price_source": "ai_estimate",
+                "rationale": "Estimated reserve for day-of incidentals.",
+            },
+        ],
+        "checklist_tasks": [
+            {
+                "title": "Confirm venue contract & floor plan",
+                "category": "Venue & AV",
+                "priority": "critical",
+                "due_days_before_event": 45,
+                "assigned_role": "Organizer",
+                "dependencies": [],
+            },
+            {
+                "title": "Finalize catering dietary headcount",
+                "category": "Catering & Hospitality",
+                "priority": "high",
+                "due_days_before_event": 7,
+                "assigned_role": "Catering Coordinator",
+                "dependencies": ["Confirm venue contract & floor plan"],
+            },
+        ],
+        "resource_requirements": [
+            {
+                "name": "Wireless lapel microphones",
+                "category": "AV",
+                "quantity": 4,
+                "unit": "units",
+                "notes": "Include spare battery packs.",
+            },
+            {
+                "name": "Registration check-in tablets",
+                "category": "Operations",
+                "quantity": 3,
+                "unit": "devices",
+                "notes": "Offline QR cache enabled.",
+            },
+        ],
+        "planning_assumptions": [
+            "All vendor pricing remains AI-estimated pending signed vendor quotes.",
+        ],
+    }
+
+
+def _sample_devils_advocate_dict() -> dict:
+    return {
+        "review_status": "needs_revision",
+        "backend_validation_required": True,
+        "overall_assessment": (
+            "The draft covers core logistics cleanly, but load-in and catering buffer times "
+            "require deterministic verification against total venue rental hours."
+        ),
+        "identified_issues": [
+            {
+                "code": "SCHED_SETUP_BUFFER",
+                "category": "schedule",
+                "severity": "medium",
+                "title": "Limited buffer between AV check and registration",
+                "explanation": "Zero transition gap separates load-in end from guest doors opening.",
+                "recommended_correction": "Insert a 15-minute readiness buffer before badge pickup.",
+            }
+        ],
+        "recommended_corrections": [
+            "Confirm total venue overtime fee structure before signing final contract.",
+        ],
+        "unresolved_assumptions": [
+            "Guest parking capacity and loading dock access hours remain unconfirmed.",
+        ],
+    }
+
+
+def _fake_groq_response(
+    payload: dict | str,
+    *,
+    prompt_tokens: int = 120,
+    completion_tokens: int = 80,
+):
+    content = payload if isinstance(payload, str) else json.dumps(payload)
+    return SimpleNamespace(
+        choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+        usage=SimpleNamespace(
+            prompt_tokens=prompt_tokens,
+            completion_tokens=completion_tokens,
+            total_tokens=prompt_tokens + completion_tokens,
+        ),
+    )
+
+
+def _register_and_login(client, csrf_client, email: str = "planner@example.com") -> str:
+    token = csrf_client()
+    resp = client.post(
+        "/api/v1/auth/register",
+        headers={"X-CSRFToken": token},
+        json={
+            "full_name": "Planner User",
+            "email": email,
+            "password": "StrongPassword123!",
+            "confirm_password": "StrongPassword123!",
+            "timezone": "UTC",
+        },
+    )
+    assert resp.status_code == 201
+    return csrf_client()
+
+
+def _create_sample_event(client, token: str, title: str = "Annual Tech Forum") -> dict:
+    resp = client.post(
+        "/api/events",
+        headers={"X-CSRFToken": token},
+        json={
+            "title": title,
+            "description": "Three-track summit with catering and keynote AV.",
+            "event_type": "conference",
+            "event_date": "2027-05-15",
+            "start_time": "09:00",
+            "end_time": "17:00",
+            "timezone": "UTC",
+            "location": "San Francisco Convention Center",
+            "guest_count": 150,
+            "budget_total": "15000.00",
+            "currency": "USD",
+        },
+    )
+    assert resp.status_code == 201
+    return resp.get_json()["data"]["event"]
+
+
+def _install_mock_groq_sdk(monkeypatch, *, handlers_by_key: dict[str, callable]):
+    """Patch groq.Groq so each agent key slot invokes its deterministic mock handler."""
+    captured_calls: list[dict] = []
+
+    class FakeGroq:
+        def __init__(self, *, api_key=None, timeout=None, max_retries=0, **kwargs):
+            self.api_key = api_key
+            self.timeout = timeout
+            self.max_retries = max_retries
+            outer = self
+
+            class _Completions:
+                @staticmethod
+                def create(**create_kwargs):
+                    captured_calls.append(
+                        {
+                            "api_key": outer.api_key,
+                            "timeout": outer.timeout,
+                            "max_retries": outer.max_retries,
+                            **create_kwargs,
+                        }
+                    )
+                    handler = handlers_by_key[outer.api_key]
+                    return handler(create_kwargs)
+
+            self.chat = SimpleNamespace(completions=_Completions())
+
+    monkeypatch.setattr(groq, "Groq", FakeGroq)
+    return captured_calls
+
+
+# ==============================================================================
+# Unit Tests: Schemas, Client, Retry/Error Handling & Independent Agents
+# ==============================================================================
+
+
+def test_pydantic_schemas_reject_invalid_values_and_fake_quotes():
+    MastermindOutput(**_sample_mastermind_dict())
+    workhorse = WorkhorseOutput(**_sample_workhorse_dict())
+    assert workhorse.compute_total_estimated_cost() == Decimal("13250.00")
+    DevilsAdvocateOutput(**_sample_devils_advocate_dict())
+
+    # Workhorse must never accept fabricated verified quotes.
+    bad_workhorse = _sample_workhorse_dict()
+    bad_workhorse["budget_allocations"][0]["price_source"] = "verified_quote"
+    with pytest.raises(ValidationError):
+        WorkhorseOutput(**bad_workhorse)
+
+    # Devil's Advocate must never declare a plan approved or bypass backend verification.
+    bad_review = _sample_devils_advocate_dict()
+    bad_review["review_status"] = "approved"
+    with pytest.raises(ValidationError):
+        DevilsAdvocateOutput(**bad_review)
+
+    bad_review_flag = _sample_devils_advocate_dict()
+    bad_review_flag["backend_validation_required"] = False
+    with pytest.raises(ValidationError):
+        DevilsAdvocateOutput(**bad_review_flag)
+
+
+def test_each_agent_works_independently_and_uses_assigned_key(app, monkeypatch):
+    calls = _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={
+            "gsk_key_one": lambda _: _fake_groq_response(_sample_mastermind_dict(), prompt_tokens=100, completion_tokens=50),
+            "gsk_key_two": lambda _: _fake_groq_response(_sample_workhorse_dict(), prompt_tokens=150, completion_tokens=90),
+            "gsk_key_three": lambda _: _fake_groq_response(_sample_devils_advocate_dict(), prompt_tokens=110, completion_tokens=60),
+        },
+    )
+
+    client = GroqClient(model="openai/gpt-oss-120b", timeout=30.0, max_retries=2, retry_backoff_seconds=0.0)
+    with app.app_context():
+        event = Event(
+            id=uuid.uuid4(),
+            owner_user_id=uuid.uuid4(),
+            title="Independent Test Summit",
+            event_type="conference",
+            start_at=datetime(2027, 5, 15, 9, 0, tzinfo=timezone.utc),
+            end_at=datetime(2027, 5, 15, 17, 0, tzinfo=timezone.utc),
+            timezone="UTC",
+            location="NYC",
+            guest_count=120,
+            budget_total=Decimal("14000.00"),
+            currency="USD",
+        )
+
+        _, m_res = MastermindAgent(client, "gsk_key_one").run(event)
+        _, w_res = WorkhorseAgent(client, "gsk_key_two").run(event, m_res.parsed)
+        _, d_res = DevilsAdvocateAgent(client, "gsk_key_three").run(event, m_res.parsed, w_res.parsed)
+
+    assert len(calls) == 3
+    assert [c["api_key"] for c in calls] == ["gsk_key_one", "gsk_key_two", "gsk_key_three"]
+    assert all(c["model"] == "openai/gpt-oss-120b" for c in calls)
+    assert all(c["response_format"]["type"] == "json_schema" for c in calls)
+    assert all(c["response_format"]["json_schema"]["strict"] is True for c in calls)
+    assert m_res.total_tokens == 150
+    assert w_res.parsed.budget_allocations[0].price_source == "ai_estimate"
+    assert d_res.parsed.backend_validation_required is True
+
+
+def test_groq_client_handles_missing_key_malformed_json_and_retries(monkeypatch):
+    # 1. Missing API key fails immediately without invoking SDK.
+    sdk_calls = []
+
+    class ShouldNotBeCalled:
+        def __init__(self, **kwargs):
+            sdk_calls.append(kwargs)
+
+    client = GroqClient(
+        model="openai/gpt-oss-120b",
+        max_retries=2,
+        retry_backoff_seconds=0.0,
+        client_factory=ShouldNotBeCalled,
+    )
+    with pytest.raises(AIConfigurationError):
+        client.generate_structured(
+            api_key="",
+            api_key_slot="GROQ_API_KEY_1",
+            schema_name="mastermind_output",
+            response_schema=MastermindOutput,
+            system_prompt="test",
+            user_payload={},
+        )
+    assert sdk_calls == []
+
+    # 2. Malformed JSON fails immediately without retrying.
+    calls = _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={"gsk_bad_json": lambda _: _fake_groq_response("{not valid json")},
+    )
+    client_malformed = GroqClient(model="openai/gpt-oss-120b", max_retries=2, retry_backoff_seconds=0.0)
+    with pytest.raises(AIValidationError):
+        client_malformed.generate_structured(
+            api_key="gsk_bad_json",
+            api_key_slot="GROQ_API_KEY_1",
+            schema_name="mastermind_output",
+            response_schema=MastermindOutput,
+            system_prompt="test",
+            user_payload={},
+        )
+    assert len(calls) == 1
+
+    # 3. Timeout retries bounded to max_retries + 1 attempts.
+    req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+
+    def raise_timeout(_):
+        raise groq.APITimeoutError(request=req)
+
+    calls_timeout = _install_mock_groq_sdk(monkeypatch, handlers_by_key={"gsk_timeout": raise_timeout})
+    client_retry = GroqClient(model="openai/gpt-oss-120b", max_retries=2, retry_backoff_seconds=0.0)
+    with pytest.raises(AITimeoutError):
+        client_retry.generate_structured(
+            api_key="gsk_timeout",
+            api_key_slot="GROQ_API_KEY_1",
+            schema_name="mastermind_output",
+            response_schema=MastermindOutput,
+            system_prompt="test",
+            user_payload={},
+        )
+    assert len(calls_timeout) == 3
+
+    # 4. RateLimitError recovers on transient retry, or fails cleanly if exhausted.
+    attempts = {"count": 0}
+    resp429 = httpx.Response(429, request=req)
+
+    def flaky_rate_limit(_):
+        attempts["count"] += 1
+        if attempts["count"] < 2:
+            raise groq.RateLimitError("Rate limit hit", response=resp429, body=None)
+        return _fake_groq_response(_sample_mastermind_dict())
+
+    _install_mock_groq_sdk(monkeypatch, handlers_by_key={"gsk_rl": flaky_rate_limit})
+    recovered = client_retry.generate_structured(
+        api_key="gsk_rl",
+        api_key_slot="GROQ_API_KEY_1",
+        schema_name="mastermind_output",
+        response_schema=MastermindOutput,
+        system_prompt="test",
+        user_payload={},
+    )
+    assert recovered.attempts == 2
+
+    def always_rate_limited(_):
+        raise groq.RateLimitError("Rate limit hit", response=resp429, body=None)
+
+    _install_mock_groq_sdk(monkeypatch, handlers_by_key={"gsk_rl_always": always_rate_limited})
+    with pytest.raises(AIRateLimitError):
+        client_retry.generate_structured(
+            api_key="gsk_rl_always",
+            api_key_slot="GROQ_API_KEY_1",
+            schema_name="mastermind_output",
+            response_schema=MastermindOutput,
+            system_prompt="test",
+            user_payload={},
+        )
+
+    # 5. Auth failure fails immediately without retry and redacts secret keys.
+    resp401 = httpx.Response(401, request=req)
+
+    def bad_auth(_):
+        raise groq.AuthenticationError("Invalid token gsk_secret_token_xyz99", response=resp401, body=None)
+
+    calls_auth = _install_mock_groq_sdk(monkeypatch, handlers_by_key={"gsk_secret_token_xyz99": bad_auth})
+    with pytest.raises(AIAuthenticationError) as exc_info:
+        client_retry.generate_structured(
+            api_key="gsk_secret_token_xyz99",
+            api_key_slot="GROQ_API_KEY_1",
+            schema_name="mastermind_output",
+            response_schema=MastermindOutput,
+            system_prompt="test",
+            user_payload={},
+        )
+    assert len(calls_auth) == 1
+    assert "gsk_secret_token_xyz99" not in str(exc_info.value)
+    assert "[REDACTED]" in redact_sensitive_text("Bearer gsk_secret_token_xyz99")
+
+
+# ==============================================================================
+# Integration & REST API Tests: Orchestration, DB Persistence, Security & UI
+# ==============================================================================
+
+
+def test_full_orchestration_api_and_versioning(app, client, csrf_client, monkeypatch):
+    monkeypatch.setitem(app.config, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_1", "gsk_test_mastermind_key")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_2", "gsk_test_workhorse_key")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_3", "gsk_test_devils_key")
+    monkeypatch.setitem(app.config, "GROQ_MAX_RETRIES", 0)
+
+    calls = _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={
+            "gsk_test_mastermind_key": lambda _: _fake_groq_response(_sample_mastermind_dict(), prompt_tokens=100, completion_tokens=50),
+            "gsk_test_workhorse_key": lambda _: _fake_groq_response(_sample_workhorse_dict(), prompt_tokens=200, completion_tokens=120),
+            "gsk_test_devils_key": lambda _: _fake_groq_response(_sample_devils_advocate_dict(), prompt_tokens=90, completion_tokens=60),
+        },
+    )
+
+    csrf_token = _register_and_login(client, csrf_client)
+    event = _create_sample_event(client, csrf_token)
+    event_id = event["id"]
+
+    # Missing CSRF token must be rejected.
+    no_csrf = client.post(f"/api/events/{event_id}/ai/runs", json={})
+    assert no_csrf.status_code == 400
+    assert no_csrf.get_json()["error"]["code"] == "CSRF_INVALID"
+
+    # Trigger full 3-agent workflow.
+    run_resp = client.post(
+        f"/api/events/{event_id}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert run_resp.status_code == 201
+    payload = run_resp.get_json()["data"]
+    assert payload["run"]["status"] == "completed"
+    assert payload["run"]["current_stage"] == "completed"
+    assert payload["run"]["total_tokens"] == 620
+    assert [log["agent_role"] for log in payload["run"]["logs"]] == [
+        "mastermind",
+        "workhorse",
+        "devils_advocate",
+    ]
+    assert [log["api_key_slot"] for log in payload["run"]["logs"]] == [
+        "GROQ_API_KEY_1",
+        "GROQ_API_KEY_2",
+        "GROQ_API_KEY_3",
+    ]
+    assert payload["plan"]["version_number"] == 1
+    assert payload["plan"]["ai_verified"] is False
+    assert payload["plan"]["status"] == "needs_review"
+    assert payload["plan"]["total_estimated_cost"] == "13250.00"
+
+    # Verify agent-to-agent structured communication in persisted logs.
+    with app.app_context():
+        logs = AgentLog.query.order_by(AgentLog.execution_order.asc()).all()
+        assert len(logs) == 3
+        assert "mastermind_strategy" in logs[1].input_payload
+        assert "mastermind_strategy" in logs[2].input_payload
+        assert "workhorse_plan" in logs[2].input_payload
+        assert [c["api_key"] for c in calls] == [
+            "gsk_test_mastermind_key",
+            "gsk_test_workhorse_key",
+            "gsk_test_devils_key",
+        ]
+
+    # Re-run via /api/v1 alias to verify v2 plan creation and is_current rotation.
+    rerun_resp = client.post(
+        f"/api/v1/events/{event_id}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert rerun_resp.status_code == 201
+    assert rerun_resp.get_json()["data"]["plan"]["version_number"] == 2
+
+    # List & inspect runs and plans.
+    runs_list = client.get(f"/api/events/{event_id}/ai/runs")
+    assert runs_list.status_code == 200
+    assert runs_list.get_json()["data"]["count"] == 2
+
+    run_id = payload["run"]["id"]
+    run_detail = client.get(f"/api/events/{event_id}/ai/runs/{run_id}")
+    assert run_detail.status_code == 200
+    assert run_detail.get_json()["data"]["run"]["id"] == run_id
+
+    plans_list = client.get(f"/api/events/{event_id}/plans")
+    assert plans_list.status_code == 200
+    assert plans_list.get_json()["data"]["count"] == 2
+
+    latest_plan = client.get(f"/api/events/{event_id}/plans/latest")
+    assert latest_plan.status_code == 200
+    assert latest_plan.get_json()["data"]["plan"]["version_number"] == 2
+
+    v1_plan_id = payload["plan"]["id"]
+    v1_detail = client.get(f"/api/events/{event_id}/plans/{v1_plan_id}")
+    assert v1_detail.status_code == 200
+    assert v1_detail.get_json()["data"]["plan"]["is_current"] is False
+
+    # Verify UI event detail page renders the AI Studio and latest plan.
+    detail_html = client.get(f"/events/{event_id}").get_data(as_text=True)
+    assert "Agent Trio Collaboration Studio" in detail_html
+    assert "Agent Trio 1 — Mastermind" in detail_html
+    assert "Annual Tech Forum" in detail_html
+    assert "SCHED_SETUP_BUFFER" in detail_html
+    assert "AI Estimate" in detail_html
+    assert 'meta name="csrf-token"' in detail_html
+
+
+def test_failed_agent_execution_saves_failure_log_without_partial_plan(app, client, csrf_client, monkeypatch):
+    monkeypatch.setitem(app.config, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_1", "gsk_stage1_ok")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_2", "gsk_stage2_bad_json")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_3", "gsk_stage3_unused")
+    monkeypatch.setitem(app.config, "GROQ_MAX_RETRIES", 0)
+
+    _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={
+            "gsk_stage1_ok": lambda _: _fake_groq_response(_sample_mastermind_dict(), prompt_tokens=75, completion_tokens=25),
+            "gsk_stage2_bad_json": lambda _: _fake_groq_response("{broken json output from workhorse"),
+            "gsk_stage3_unused": lambda _: _fake_groq_response(_sample_devils_advocate_dict()),
+        },
+    )
+
+    csrf_token = _register_and_login(client, csrf_client)
+    event = _create_sample_event(client, csrf_token)
+    event_id = event["id"]
+
+    resp = client.post(
+        f"/api/events/{event_id}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert resp.status_code == 502
+    err = resp.get_json()["error"]
+    assert err["code"] == "AI_INVALID_OUTPUT"
+    run_data = err["details"]["run"]
+    assert run_data["status"] == "failed"
+    assert run_data["current_stage"] == "failed"
+    assert run_data["total_tokens"] == 100
+    assert len(run_data["logs"]) == 2
+    assert run_data["logs"][0]["status"] == "success"
+    assert run_data["logs"][1]["status"] == "validation_error"
+
+    # Never save an incomplete EventPlan on mid-run failure.
+    with app.app_context():
+        assert EventPlan.query.filter_by(event_id=uuid.UUID(event_id)).count() == 0
+
+    latest_resp = client.get(f"/api/events/{event_id}/plans/latest")
+    assert latest_resp.status_code == 404
+    assert latest_resp.get_json()["error"]["code"] == "PLAN_NOT_FOUND"
+
+
+def test_duplicate_active_run_is_blocked_with_409(app, client, csrf_client):
+    csrf_token = _register_and_login(client, csrf_client)
+    event = _create_sample_event(client, csrf_token)
+    event_id = uuid.UUID(event["id"])
+
+    with app.app_context():
+        ev = db.session.get(Event, event_id)
+        active_run = AgentRun(
+            event_id=ev.id,
+            triggered_by_user_id=ev.owner_user_id,
+            status="running",
+            current_stage="workhorse",
+            ai_provider="groq",
+            ai_model="openai/gpt-oss-120b",
+        )
+        db.session.add(active_run)
+        db.session.commit()
+
+    dup_resp = client.post(
+        f"/api/events/{event_id}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert dup_resp.status_code == 409
+    assert dup_resp.get_json()["error"]["code"] == "DUPLICATE_RUN"
+
+
+def test_ai_endpoints_enforce_auth_and_404_ownership(app, client, csrf_client, monkeypatch):
+    # Unauthenticated access must fail with 401 (with valid session CSRF for POST).
+    anon_csrf = csrf_client()
+    unauth = client.post(
+        f"/api/events/{uuid.uuid4()}/ai/runs",
+        headers={"X-CSRFToken": anon_csrf},
+        json={},
+    )
+    assert unauth.status_code == 401
+    assert client.get(f"/api/events/{uuid.uuid4()}/ai/runs").status_code == 401
+    assert client.get(f"/api/events/{uuid.uuid4()}/plans/latest").status_code == 401
+
+    monkeypatch.setitem(app.config, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_1", "gsk_owner_1")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_2", "gsk_owner_2")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_3", "gsk_owner_3")
+    _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={
+            "gsk_owner_1": lambda _: _fake_groq_response(_sample_mastermind_dict()),
+            "gsk_owner_2": lambda _: _fake_groq_response(_sample_workhorse_dict()),
+            "gsk_owner_3": lambda _: _fake_groq_response(_sample_devils_advocate_dict()),
+        },
+    )
+
+    # User A creates an event and generates a plan.
+    token_a = _register_and_login(client, csrf_client, email="owner_a@example.com")
+    event_a = _create_sample_event(client, token_a, title="Owner A Gala")
+    run_a_resp = client.post(
+        f"/api/events/{event_a['id']}/ai/runs",
+        headers={"X-CSRFToken": token_a},
+        json={},
+    )
+    assert run_a_resp.status_code == 201
+    run_a_id = run_a_resp.get_json()["data"]["run"]["id"]
+    plan_a_id = run_a_resp.get_json()["data"]["plan"]["id"]
+
+    # Switch session to User B.
+    client_b = app.test_client()
+    token_b = _register_and_login(
+        client_b,
+        lambda: client_b.get("/api/v1/auth/csrf").get_json()["data"]["csrf_token"],
+        email="other_b@example.com",
+    )
+
+    # User B receives 404 across all AI endpoints for User A's event/run/plan.
+    assert client_b.post(
+        f"/api/events/{event_a['id']}/ai/runs",
+        headers={"X-CSRFToken": token_b},
+        json={},
+    ).status_code == 404
+    assert client_b.get(f"/api/events/{event_a['id']}/ai/runs").status_code == 404
+    assert client_b.get(f"/api/events/{event_a['id']}/ai/runs/{run_a_id}").status_code == 404
+    assert client_b.get(f"/api/events/{event_a['id']}/plans").status_code == 404
+    assert client_b.get(f"/api/events/{event_a['id']}/plans/latest").status_code == 404
+    assert client_b.get(f"/api/events/{event_a['id']}/plans/{plan_a_id}").status_code == 404
+    assert client_b.get(f"/events/{event_a['id']}").status_code == 404
+
+
+def test_missing_server_groq_keys_returns_503_without_exposing_secrets(app, client, csrf_client, monkeypatch):
+    monkeypatch.setitem(app.config, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_1", "")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_2", "")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_3", "")
+
+    csrf_token = _register_and_login(client, csrf_client)
+    event = _create_sample_event(client, csrf_token)
+
+    resp = client.post(
+        f"/api/events/{event['id']}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert resp.status_code == 503
+    body = resp.get_json()
+    assert body["error"]["code"] == "AI_NOT_CONFIGURED"
+    assert "GROQ_API_KEY_1" in body["error"]["message"]
+    assert body["error"]["details"]["run"]["status"] == "failed"
+
+    # Also test orchestrator directly when called cleanly.
+    with app.app_context():
+        ev = db.session.get(Event, uuid.UUID(event["id"]))
+        outcome = run_event_planning(ev.id, ev.owner_user_id)
+        assert outcome.succeeded is False
+        assert isinstance(outcome.error, AIConfigurationError)

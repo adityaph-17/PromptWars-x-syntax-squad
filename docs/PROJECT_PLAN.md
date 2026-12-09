@@ -2,7 +2,7 @@
 
 > **Workspace:** `/Users/aditya/Documents/project/PromptWars-x-syntax-squad`
 > **Last Verified Against Codebase:** 2026-12-09
-> **Current Project Phase:** Phase 2 Complete (Auth, Reusable UI, Public Homepage & Trust Pages, and Event CRUD/REST APIs verified). Phase 3+ AI features remain planned.
+> **Current Project Phase:** Phase 3 Complete (Groq Three-Agent AI Workflow, Pydantic Schemas, Persistence, REST APIs, and AI Studio UI verified). Phase 4+ deterministic validation/correction loop and team features remain planned.
 
 ---
 
@@ -22,8 +22,8 @@ Every architectural choice, feature, and technical specification in this documen
 
 | ID | Decision Topic | Impacted Areas | Current State |
 |---|---|---|---|
-| **DEC-01** | AI Provider selection | `AI_PROVIDER`, adapter driver, rate limits, pricing model | **Confirmed: Groq** (for upcoming Phase 3; not yet integrated) |
-| **DEC-02** | Initial AI Model selection (single Groq model shared across all three agents initially) | `AI_MODEL`, token budget, JSON mode support, latency | **TBD – Decision Required** |
+| **DEC-01** | AI Provider selection | `AI_PROVIDER`, Groq SDK integration, rate limits | **Confirmed: Groq** (implemented in Phase 3) |
+| **DEC-02** | Initial AI Model selection (single Groq model shared across all three agents initially) | `GROQ_MODEL`, structured `json_schema` output, token limits | **Confirmed: `openai/gpt-oss-120b`** (approved by stakeholder in Phase 3) |
 | **DEC-03** | Cloud Deployment Provider & Managed PostgreSQL host | Hosting, CI/CD, secrets, TLS, backup strategy | **TBD – Decision Required** |
 | **DEC-04** | Async Execution Mechanism for MVP (synchronous HTTP vs. background thread/Redis worker) | `REDIS_URL`, AI Progress UI polling, request timeouts | **TBD – Decision Required** (Redis optional initially) |
 | **DEC-05** | Default Currency & Localization Rules | `budget_items`, `events` currency column, UI formatting | **TBD – Decision Required** |
@@ -101,7 +101,7 @@ Interactive Dashboard
 | Testing | Pytest | **Confirmed** | Unit, integration, mocked AI workflow, security tests |
 | Version Control | Git + GitHub | **Confirmed** | Feature branches + PR review workflow |
 | Deployment | Cloud hosting | **Confirmed** | Specific vendor is **TBD – Decision Required** |
-| AI Provider & Model | Groq (Provider) / Model **TBD** | **Confirmed Provider / TBD Model** | Groq confirmed for Phase 3; adapter remains provider-independent |
+| AI Provider & Model | Groq (`groq==1.0.0`) / `openai/gpt-oss-120b` | **Confirmed & Implemented (Phase 3)** | Dedicated `GROQ_API_KEY_1..3` slots with shared `GroqClient` |
 | Background Queue | Redis + Worker | **Proposed (Optional)** | Optional initially; introduce if async jobs are needed |
 
 ---
@@ -574,11 +574,14 @@ SECRET_KEY=replace-with-strong-random-secret
 # Database (Required)
 DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/agent_trio
 
-# AI Integration (Provider-Specific / Conditional — finalize per DEC-01 & DEC-02)
-AI_PROVIDER=
-AI_API_KEY=
-AI_MODEL=
-AI_BASE_URL=
+# AI Integration (Groq — Confirmed in Phase 3)
+AI_PROVIDER=groq
+GROQ_API_KEY_1=
+GROQ_API_KEY_2=
+GROQ_API_KEY_3=
+GROQ_MODEL=openai/gpt-oss-120b
+GROQ_TIMEOUT=45
+GROQ_MAX_RETRIES=2
 
 # Optional / Future Background Jobs (Not required for initial synchronous MVP)
 REDIS_URL=
@@ -587,8 +590,8 @@ REDIS_URL=
 LOG_LEVEL=INFO
 ```
 
-- **Conditional Variables:** `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, and `AI_BASE_URL` depend on the chosen AI provider (`AI_BASE_URL` is only needed for custom/self-hosted or OpenAI-compatible gateways).
-- **Redis (`REDIS_URL`):** Optional initially; reserved for Phase 3+/7 asynchronous worker queues if synchronous request execution proves too slow.
+- **Groq Multi-Key Variables:** `GROQ_API_KEY_1` (Mastermind), `GROQ_API_KEY_2` (Workhorse), and `GROQ_API_KEY_3` (Devil's Advocate) isolate per-agent usage and billing/rate limits cleanly on the server. They are validated right before invocation (never exposed to frontend JavaScript and redacted from logs).
+- **Redis (`REDIS_URL`):** Optional initially; reserved for Phase 4+/7 asynchronous worker queues if background processing is introduced later.
 
 ### 8.2 Official Brand Palette, Required Screens & UI/UX Standards
 
@@ -603,9 +606,9 @@ LOG_LEVEL=INFO
 | 0. **Public Landing Page (`/`)** | Hero, About (3-agent model), Services (honest status badges), How It Works (6 steps), Contact/Footer, auth links | **Implemented (Phase 1)** |
 | 1. **Login / Registration** | Accessible email/password forms, password visibility toggle, inline validation errors, clear alerts | **Implemented (Phase 1)** |
 | 2. **Main Dashboard** | Event list cards, summary stats, create CTA, and delete modal live; Chart.js budget chart & AI review planned | **Event Dashboard (Phase 2) / Full Analytics (Phase 5)** |
-| 3. **Event Creation / Details** | Structured form (name, type, date, start/end or duration, TZ, guests, budget, currency, location, description), edit & confirmed delete | **Implemented (Phase 2)** (Org ownership in Phase 6) |
-| 4. **AI Generation Progress** | Real-time/polled stage indicator (`Mastermind → Workhorse → Rule Check → Devil's Advocate → Attempt N/3`), cancel/retry handling | **Planned (Phase 5)** |
-| 5. **Agent Execution History** | Chronological audit table of `agent_runs` and expandable `agent_logs` (attempt #, latency, token usage, validation outcome) | **Planned (Phase 5)** |
+| 3. **Event Creation / Details** | Structured form (name, type, date, start/end or duration, TZ, guests, budget, currency, location, description), edit, confirmed delete & integrated AI Planning Studio | **Implemented (Phase 2 & Phase 3)** (Org ownership in Phase 6) |
+| 4. **AI Planning Studio & Progress** | Integrated on `/events/<id>`: three-agent status pipeline, manual trigger with duplicate prevention, live loading/failure/retry banners, versioned plan tabs, schedule/budget (`AI Estimate`)/checklist/review views | **Implemented (Phase 3)** (Async worker / Chart.js / Phase 4 correction loop planned) |
+| 5. **Agent Execution History** | Execution History tab & `GET /api/events/<id>/ai/runs` + `/runs/<run_id>` auditing runs, stages, tokens, key slots, and error details | **Implemented (Phase 3)** |
 | 6. **Schedule View** | Chronological timeline sorted by `start_at`, item-type badges (`setup`, `activity`, `break`, `teardown`), conflict highlights, inline add/edit/delete | **Planned (Phase 5)** |
 | 7. **Budget View** | Category-grouped table (`NUMERIC` precision), Chart.js doughnut/bar visualization, `price_source` badges (`AI Estimate` vs. `Verified Quote`), contingency buffer indicator, total vs. cap bar | **Planned (Phase 5)** |
 | 8. **Checklist / Tasks View** | Filterable task list by status/priority/assignee, deadline badges, member assignment dropdown (org events), status toggles | **Planned (Phase 5–6)** |

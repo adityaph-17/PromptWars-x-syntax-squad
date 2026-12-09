@@ -39,6 +39,12 @@ from app.security.decorators import (
     login_required,
 )
 from app.security.rate_limit import login_rate_limiter
+from app.services.ai_orchestrator import (
+    get_latest_event_plan,
+    list_event_agent_runs,
+    list_event_plans,
+    resolve_agent_api_keys,
+)
 from app.services.auth_service import (
     DuplicateEmailError,
     InvalidCredentialsError,
@@ -400,14 +406,30 @@ def event_new():
 @web_bp.get("/events/<string:event_id>")
 @login_required
 def event_detail(event_id: str):
-    """Display details for an owned event."""
+    """Display details and AI Planning Studio for an owned event."""
     user = load_current_user()
     event = _load_owned_event_for_html(event_id, user.id)
+    run_history = list_event_agent_runs(event.id, user.id)
+    latest_run = run_history[0] if run_history else None
+    latest_plan = get_latest_event_plan(event.id, user.id)
+    plan_versions = list_event_plans(event.id, user.id)
+    keys = resolve_agent_api_keys(current_app.config)
+    ai_ready = bool(
+        (current_app.config.get("GROQ_MODEL") or "").strip()
+        and keys["mastermind"]
+        and keys["workhorse"]
+        and keys["devils_advocate"]
+    )
     return render_template(
         "events/detail.html",
         user=user,
         event=event,
         event_type_labels=EVENT_TYPE_LABELS,
+        run_history=run_history,
+        latest_run=latest_run,
+        latest_plan=latest_plan,
+        plan_versions=plan_versions,
+        ai_ready=ai_ready,
     )
 
 

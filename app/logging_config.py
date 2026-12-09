@@ -12,14 +12,16 @@ from flask import has_request_context, request
 
 
 _SENSITIVE_PATTERN = re.compile(
-    r"(password|passwd|secret|token|authorization|cookie|csrf|api_key)\s*[:=]\s*[^\s,;]+",
+    r"(password|passwd|secret|token|authorization|cookie|csrf|api_key|groq_api_key(?:_[123])?)\s*[:=]\s*[^\s,;]+",
     re.IGNORECASE,
 )
+_GROQ_KEY_PATTERN = re.compile(r"gsk_[A-Za-z0-9_-]+")
 
 
 def redact_sensitive_text(message: str) -> str:
-    """Mask credential-like key/value pairs from free-form log strings."""
-    return _SENSITIVE_PATTERN.sub(r"\1=[REDACTED]", message)
+    """Mask credential-like key/value pairs and Groq API keys from log strings."""
+    cleaned = _SENSITIVE_PATTERN.sub(r"\1=[REDACTED]", message)
+    return _GROQ_KEY_PATTERN.sub("gsk_[REDACTED]", cleaned)
 
 
 class StructuredLogFormatter(logging.Formatter):

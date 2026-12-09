@@ -38,6 +38,23 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
         app.config["SQLALCHEMY_DATABASE_URI"] = os.getenv("DATABASE_URL", "")
     app.config["LOG_LEVEL"] = os.getenv("LOG_LEVEL", app.config.get("LOG_LEVEL", "INFO"))
 
+    # Populate AI settings from environment before test overrides
+    app.config["AI_PROVIDER"] = os.getenv("AI_PROVIDER", app.config.get("AI_PROVIDER", "groq")).strip().lower()
+    app.config["GROQ_API_KEY_1"] = os.getenv("GROQ_API_KEY_1", app.config.get("GROQ_API_KEY_1", "")).strip()
+    app.config["GROQ_API_KEY_2"] = os.getenv("GROQ_API_KEY_2", app.config.get("GROQ_API_KEY_2", "")).strip()
+    app.config["GROQ_API_KEY_3"] = os.getenv("GROQ_API_KEY_3", app.config.get("GROQ_API_KEY_3", "")).strip()
+    app.config["GROQ_MODEL"] = os.getenv("GROQ_MODEL", app.config.get("GROQ_MODEL", "openai/gpt-oss-120b")).strip() or "openai/gpt-oss-120b"
+    try:
+        raw_timeout = float(os.getenv("GROQ_TIMEOUT", str(app.config.get("GROQ_TIMEOUT", 45.0))))
+        app.config["GROQ_TIMEOUT"] = max(5.0, min(120.0, raw_timeout))
+    except ValueError:
+        app.config["GROQ_TIMEOUT"] = 45.0
+    try:
+        raw_retries = int(os.getenv("GROQ_MAX_RETRIES", str(app.config.get("GROQ_MAX_RETRIES", 2))))
+        app.config["GROQ_MAX_RETRIES"] = max(0, min(5, raw_retries))
+    except ValueError:
+        app.config["GROQ_MAX_RETRIES"] = 2
+
     if test_config:
         app.config.update(test_config)
 

@@ -1,5 +1,21 @@
 """Domain services layer."""
 
+from app.services.ai_orchestrator import (
+    AgentRunNotFoundError,
+    DuplicateAgentRunError,
+    EventPlanNotFoundError,
+    OrchestrationOutcome,
+    OrchestratorError,
+    build_groq_client_from_config,
+    get_event_agent_run,
+    get_event_plan,
+    get_latest_event_plan,
+    list_event_agent_runs,
+    list_event_plans,
+    map_ai_error_to_http,
+    resolve_agent_api_keys,
+    run_event_planning,
+)
 from app.services.auth_service import (
     AuthError,
     DuplicateEmailError,
@@ -24,22 +40,36 @@ from app.services.event_service import (
 from app.services.health_service import check_database_health
 
 __all__ = [
+    "AgentRunNotFoundError",
     "AuthError",
+    "DuplicateAgentRunError",
     "DuplicateEmailError",
     "DuplicateEventError",
     "EventError",
     "EventNotFoundError",
     "EventPermissionError",
+    "EventPlanNotFoundError",
     "InvalidCredentialsError",
+    "OrchestrationOutcome",
+    "OrchestratorError",
     "authenticate_user",
+    "build_groq_client_from_config",
     "change_user_password",
     "check_database_health",
     "create_event",
     "delete_event",
+    "get_event_agent_run",
+    "get_event_plan",
+    "get_latest_event_plan",
     "get_user_event",
+    "list_event_agent_runs",
+    "list_event_plans",
     "list_user_events",
+    "map_ai_error_to_http",
     "merge_patch_with_event",
     "register_user",
+    "resolve_agent_api_keys",
+    "run_event_planning",
     "update_event",
     "update_user_profile",
 ]

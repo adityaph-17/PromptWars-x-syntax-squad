@@ -1,7 +1,7 @@
 # Task Tracker — Agent Trio (PromptWars-x-syntax-squad)
 
 > **Last Updated:** 2026-12-09
-> **Current Phase:** Phase 2 Complete (Event CRUD & REST APIs Verified) — Ready for Phase 3 upon approval
+> **Current Phase:** Phase 3 Complete (Groq Integration & Three-Agent AI Workflow Verified) — Ready for Phase 4 upon approval
 > **Rule:** Never mark a task as `Completed` without verifying actual files, behaviour, or test results in the workspace. Initial status for all unimplemented tasks is `Pending`.
 
 ---
@@ -18,10 +18,10 @@
 
 | Phase | Scope | Status Overview |
 |---|---|---|
-| **Phase 0** | Documentation, Requirements & Open Decisions | Blueprint complete (`P0-01`); stakeholder decisions `DEC-01`..`DEC-05` pending |
-| **Phase 1** | Foundation, GitHub, Flask, PostgreSQL, Migrations & Auth | **Completed** (local Git + `origin` remote configured, Flask factory, `run.py`, PostgreSQL `users`, Auth, Official Design System + Public Homepage + 6 Trust/Info Pages, 26 Pytest tests passing; remote push, branch protection & manual UI check pending) |
-| **Phase 2** | Event Management & REST APIs | **Completed** (`events` migration `01effa8bc910`, `/api/events` & `/api/v1/events` CRUD, currency-grouped dashboard, past/multi-day edit fixes, `404` ownership scoping, 36/36 Pytest tests passing; manual UI check pending) |
-| **Phase 3** | AI Integration & Three-Agent Workflow | Pending |
+| **Phase 0** | Documentation, Requirements & Open Decisions | Blueprint complete (`P0-01`), `DEC-01` (`groq`) & `DEC-02` (`openai/gpt-oss-120b`) confirmed; `DEC-03`..`DEC-05` pending |
+| **Phase 1** | Foundation, GitHub, Flask, PostgreSQL, Migrations & Auth | **Completed** (local Git + `origin` remote configured, Flask factory, `run.py`, PostgreSQL `users`, Auth, Official Design System + Public Homepage + 6 Trust/Info Pages; manual UI check pending) |
+| **Phase 2** | Event Management & REST APIs | **Completed** (`events` migration `01effa8bc910`, `/api/events` & `/api/v1/events` CRUD, currency-grouped dashboard, past/multi-day edit fixes, `404` ownership scoping) |
+| **Phase 3** | AI Integration & Three-Agent Workflow | **Completed** (Groq client `openai/gpt-oss-120b`, `GROQ_API_KEY_1..3`, Mastermind -> Workhorse -> Devil's Advocate orchestrator, `agent_runs`/`agent_logs`/`event_plans` migration `f203d9c4460a`, AI Studio UI, 44/44 Pytest tests passing; manual UI & live key smoke test pending) |
 | **Phase 4** | Rule-Based Validation & Correction System | Pending |
 | **Phase 5** | Frontend & Dashboard | Pending |
 | **Phase 6** | Team Collaboration & Permissions | Pending |
@@ -36,7 +36,7 @@
 |---|---|---|---|---|---|---|---|
 | **DOC-001** | Inspect workspace and initialize `docs/PROJECT_PLAN.md`, `docs/TASK_TRACKER.md`, and `docs/CHANGELOG.md` | High | Phase 0 | Documentation Manager | None | **Completed** | Verified empty workspace and created all three documentation files on 2026-12-09 |
 | **P0-01** | Prepare complete Agent Trio architectural blueprint, proposed PostgreSQL schema, Mermaid ER diagram, AI architecture, edge-case matrix, UI/UX specs, and phase roadmap in `docs/PROJECT_PLAN.md` | Critical | Phase 0 | Architect / Documentation Manager | DOC-001 | **Completed** | All sections from project specification documented, Confirmed/Proposed/TBD clearly tagged, and cross-checked across all three `docs/` files on 2026-12-09 |
-| **P0-02** | Finalize AI provider (`DEC-01`: **Confirmed Groq**) and initial Groq model selection (`DEC-02`) | Critical | Phase 0 | Architect / AI Engineer | P0-01 | **Pending** | `DEC-01` confirmed as Groq; specific initial model (`DEC-02`) and token/quota parameters remain pending before Phase 3 |
+| **P0-02** | Finalize AI provider (`DEC-01`: **Confirmed Groq**) and initial Groq model selection (`DEC-02`: **Confirmed `openai/gpt-oss-120b`**) | Critical | Phase 0 | Architect / AI Engineer | P0-01 | **Completed** | Stakeholder approved `groq` and `openai/gpt-oss-120b` supporting strict `json_schema` structured outputs |
 | **P0-03** | Finalize cloud hosting provider and managed PostgreSQL target (`DEC-03`) | High | Phase 0 | QA / Deployment Engineer | P0-01 | **Pending** | Cloud platform and PostgreSQL service documented in `PROJECT_PLAN.md` |
 | **P0-04** | Decide MVP async execution model (`DEC-04`: synchronous vs. Redis worker) and default currency (`DEC-05`) | Medium | Phase 0 | Architect / Backend Engineer | P0-01 | **Pending** | Execution strategy and default ISO currency code confirmed in `PROJECT_PLAN.md` |
 
@@ -71,11 +71,11 @@
 
 | ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
 |---|---|---|---|---|---|---|---|
-| **P3-01** | Implement `agent_runs` and `agent_logs` models & migrations | Critical | Phase 3 | Database Engineer | P2-01 | **Pending** | Tables created with status enums, token/cost fields, and indexes |
-| **P3-02** | Build provider-independent `BaseAIAdapter` with timeouts, retries, backoff, rate-limit handling, and mock adapter for tests | Critical | Phase 3 | AI Engineer | P1-02 | **Pending** | Adapter executes cleanly with mocked provider; timeouts, `429`, and invalid JSON recovery tested (`TC-AI-01`, `06`, `07`) |
-| **P3-03** | Implement concrete AI provider driver per `DEC-01`/`DEC-02` | Critical | Phase 3 | AI Engineer | P0-02, P3-02 | **Pending** | Live smoke test succeeds against configured provider without leaking credentials |
-| **P3-04** | Define Pydantic structured I/O contracts and versioned prompts for Mastermind, Workhorse, and Devil's Advocate | Critical | Phase 3 | AI Engineer | P3-02 | **Pending** | Prompts versioned; all 3 agent outputs strictly validated by Pydantic; `price_source` forced to `ai_estimate` |
-| **P3-05** | Build `AgentOrchestrator` executing `Mastermind → Workhorse → Devil's Advocate` with `agent_runs`/`agent_logs` persistence | Critical | Phase 3 | AI + Backend Engineer | P3-01, P3-04 | **Pending** | `POST /api/v1/events/<id>/generate` runs full pipeline, records logs/tokens, and isolates failures cleanly (`TC-AI-09`) |
+| **P3-01** | Implement `agent_runs`, `agent_logs`, and `event_plans` models & migration (`f203d9c4460a`) | Critical | Phase 3 | Database Engineer | P2-01 | **Completed** | Tables created in PostgreSQL (`agent_trio` & `agent_trio_test`) with status constraints, token fields, JSONB columns, and partial unique indexes (`uq_agent_runs_active_event`, `uq_event_plans_current_event`) |
+| **P3-02** | Build reusable `GroqClient` (`app/ai/client.py`) with strict `json_schema`, timeouts, bounded retries, rate-limit/auth handling, and `gsk_*` log redaction | Critical | Phase 3 | AI Engineer | P1-02 | **Completed** | Verified via mocked Groq SDK tests (`tests/test_ai_phase3.py`): retries timeouts/429 up to `GROQ_MAX_RETRIES`, fails fast on auth/malformed JSON |
+| **P3-03** | Configure Groq provider (`groq==1.0.0`), `openai/gpt-oss-120b` model default, and separate `GROQ_API_KEY_1..3` environment slots | Critical | Phase 3 | AI Engineer | P0-02, P3-02 | **Completed** | Verified key-slot isolation in mocked tests; live API smoke test with real keys remains dependent on populating `.env` keys locally |
+| **P3-04** | Define strict Pydantic structured I/O contracts (`app/schemas/ai.py`) and versioned prompts/agents for Mastermind, Workhorse, and Devil's Advocate | Critical | Phase 3 | AI Engineer | P3-02 | **Completed** | Prompts versioned; all 3 outputs strictly validated (`price_source == "ai_estimate"`, `backend_validation_required == True`, disallowed `"approved"` status) |
+| **P3-05** | Build `ai_orchestrator` executing `Mastermind → Workhorse → Devil's Advocate`, REST endpoints (`/api/events/<id>/ai/runs`, `/plans`), duplicate-run `409`, and Event Detail AI Studio UI | Critical | Phase 3 | AI + Backend + Frontend Engineer | P3-01, P3-04 | **Completed** | Verified end-to-end orchestration, failure recovery, `409` concurrency guard, `404` ownership, CSRF, AI Studio UI HTML, and full Pytest suite (`44 passed`) |
 
 ---
 

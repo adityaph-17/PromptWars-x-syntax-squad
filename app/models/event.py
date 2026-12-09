@@ -114,6 +114,20 @@ class Event(db.Model):
     )
 
     owner = relationship("User", back_populates="events")
+    agent_runs = relationship(
+        "AgentRun",
+        back_populates="event",
+        cascade="all, delete-orphan",
+        order_by="AgentRun.created_at.desc()",
+        passive_deletes=True,
+    )
+    plans = relationship(
+        "EventPlan",
+        back_populates="event",
+        cascade="all, delete-orphan",
+        order_by="EventPlan.version_number.desc()",
+        passive_deletes=True,
+    )
 
     @property
     def duration_minutes(self) -> int:
