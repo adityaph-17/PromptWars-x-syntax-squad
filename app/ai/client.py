@@ -114,6 +114,27 @@ class AIValidationError(AIError):
 
     error_category = "validation_error"
 
+    def __init__(
+        self,
+        message: str,
+        *,
+        user_message: str | None = None,
+        raw_excerpt: str | None = None,
+        prompt_tokens: int = 0,
+        completion_tokens: int = 0,
+        total_tokens: int = 0,
+    ) -> None:
+        super().__init__(message, user_message=user_message, raw_excerpt=raw_excerpt)
+        self.prompt_tokens = max(0, int(prompt_tokens))
+        self.completion_tokens = max(0, int(completion_tokens))
+        self.total_tokens = max(0, int(total_tokens))
+
+
+class AITokenLimitError(AIValidationError):
+    """Raised when an AI response is truncated by completion-token limits."""
+
+    error_category = "validation_error"
+
 
 @dataclass(frozen=True)
 class AIInvocationResult(Generic[SchemaT]):
@@ -238,18 +259,28 @@ def _truncate_excerpt(raw_text: str | None, limit: int = 1200) -> str:
     return cleaned[:limit] + "...[truncated]"
 
 
-def _enforce_strict_schema_node(node: Any) -> Any:
+def _enforce_strict_schema_node(node: Any, *, inside_properties: bool = False) -> Any:
     """Recursively ensure every JSON Schema object node conforms to strict mode."""
     if isinstance(node, list):
-        return [_enforce_strict_schema_node(item) for item in node]
+        return [_enforce_strict_schema_node(item, inside_properties=False) for item in node]
     if not isinstance(node, dict):
         return node
 
-    updated = {
-        key: _enforce_strict_schema_node(val)
-        for key, val in node.items()
-        if key not in ("default", "title")
-    }
+    if inside_properties:
+        # Never drop actual field names (e.g. 'title' or 'default') inside a properties mapping.
+        return {
+            field_name: _enforce_strict_schema_node(field_schema, inside_properties=False)
+            for field_name, field_schema in node.items()
+        }
+
+    updated: dict[str, Any] = {}
+    for key, val in node.items():
+        if key in ("default", "title"):
+            continue
+        updated[key] = _enforce_strict_schema_node(
+            val,
+            inside_properties=(key == "properties"),
+        )
 
     if updated.get("type") == "object" or "properties" in updated:
         updated["type"] = "object"
@@ -260,7 +291,7 @@ def _enforce_strict_schema_node(node: Any) -> Any:
 
     if "$defs" in updated and isinstance(updated["$defs"], dict):
         updated["$defs"] = {
-            name: _enforce_strict_schema_node(defn)
+            name: _enforce_strict_schema_node(defn, inside_properties=False)
             for name, defn in updated["$defs"].items()
         }
 
@@ -436,11 +467,25 @@ class GroqClient:
                 ) from exc
             except groq.BadRequestError as exc:
                 body = getattr(exc, "body", None)
-                err_obj = body.get("error") if isinstance(body, Mapping) and isinstance(body.get("error"), Mapping) else (body if isinstance(body, Mapping) else {})
+                err_obj = (
+                    body.get("error")
+                    if isinstance(body, Mapping) and isinstance(body.get("error"), Mapping)
+                    else (body if isinstance(body, Mapping) else {})
+                )
                 err_code = str(err_obj.get("code") or "").lower()
-                if err_code == "json_validate_failed" or "json_validate_failed" in str(exc).lower():
+                err_text = str(exc).lower()
+                if err_code == "json_validate_failed" or "json_validate_failed" in err_text:
                     failed_gen = err_obj.get("failed_generation")
                     excerpt = _truncate_excerpt(str(failed_gen)) if failed_gen else None
+                    if "max completion tokens reached" in err_text or "output was truncated" in err_text:
+                        raise AITokenLimitError(
+                            f"Groq token limit truncated {schema_name} (cap={completion_cap}): {exc}",
+                            user_message=(
+                                "The AI agent reached its completion-token limit before finishing a complete plan. "
+                                "Increase the agent completion token limit or retry."
+                            ),
+                            raw_excerpt=excerpt,
+                        ) from exc
                     raise AIValidationError(
                         f"Groq json_validate_failed for {schema_name}: {exc}",
                         user_message=(
@@ -547,8 +592,23 @@ class GroqClient:
                     retryable=False,
                 ) from exc
             else:
+                prompt_tokens, completion_tokens, total_tokens = _extract_usage_counts(response)
+                choices = getattr(response, "choices", None)
+                finish_reason = getattr(choices[0], "finish_reason", None) if choices else None
                 raw_content = _extract_message_content(response)
                 excerpt = _truncate_excerpt(raw_content)
+
+                if finish_reason == "length":
+                    raise AITokenLimitError(
+                        f"Completion truncated at finish_reason='length' for {schema_name} (cap={completion_cap}).",
+                        user_message=(
+                            "The AI agent reached its completion-token limit and returned partial output."
+                        ),
+                        raw_excerpt=excerpt,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=total_tokens,
+                    )
 
                 try:
                     decoded = json.loads(raw_content)
@@ -557,6 +617,9 @@ class GroqClient:
                         f"Malformed JSON from {schema_name}: {exc}",
                         user_message="The AI agent returned invalid JSON that failed validation.",
                         raw_excerpt=excerpt,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=total_tokens,
                     ) from exc
 
                 try:
@@ -568,9 +631,11 @@ class GroqClient:
                             "The AI agent response missed required fields or violated schema constraints."
                         ),
                         raw_excerpt=excerpt,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        total_tokens=total_tokens,
                     ) from exc
 
-                prompt_tokens, completion_tokens, total_tokens = _extract_usage_counts(response)
                 remaining_tokens, reset_seconds = extract_rate_limit_headers(headers)
                 latency_ms = max(0, int((time.monotonic() - started_monotonic) * 1000))
 

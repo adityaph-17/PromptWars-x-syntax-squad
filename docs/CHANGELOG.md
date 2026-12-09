@@ -12,6 +12,22 @@ All notable documentation, architecture, database, and implementation changes to
 
 ---
 
+## [0.5.3] - 2026-12-09 (Workhorse Output Reliability, Token Limits & Planning Checks)
+
+### Fixed
+- **Strict JSON Schema Missing `title` Property Bug (`app/ai/client.py`):** Fixed `_enforce_strict_schema_node()` stripping `"title"` field definitions inside `"properties"` maps (`WorkhorseScheduleItem.title`, `WorkhorseChecklistTask.title`, `DevilsAdvocateIssue.title`), keeping all mandatory fields intact in schema `properties` and `required`.
+- **Workhorse Completion-Token Truncation & Classification (`app/ai/client.py`, `app/ai/agents.py`, `app/config.py`, `app/__init__.py`, `.env.example`, `app/services/ai_orchestrator.py`):**
+  - Added per-agent completion token limits (`GROQ_MAX_TOKENS_MASTERMIND=2400`, `GROQ_MAX_TOKENS_WORKHORSE=4500`, `GROQ_MAX_TOKENS_DEVILS_ADVOCATE=2600`).
+  - Added `AITokenLimitError` (`502 AI_TOKEN_LIMIT_REACHED`, zero auto-acceptance of partial JSON) for both `finish_reason == "length"` responses and Groq `400 json_validate_failed` truncation errors, while recording exact token usage from failed/truncated responses into `AgentLog` and `AgentRun`.
+
+### Added
+- **Deterministic Backend Planning Checks (`app/services/planning_checks.py`, `app/models/ai.py`, `app/services/ai_orchestrator.py`):**
+  - Added `verify_event_timing_and_timezone()`, `evaluate_plan_consistency()`, `merge_review_issues()`, and `is_plan_approvable()` enforcing exact `Decimal` budget summation vs `event.budget_total`, currency matching, unrealistic per-person catering detection, timezone & event-window validation, schedule overlap/bound checks, minimum setup/teardown durations (`15m`), pre-event checklist vs event-day schedule separation, and open `UNVERIFIED_MARKET_PRICES` / `UNVERIFIED_VENUE_CAPACITY` gates while preserving all Devil's Advocate findings.
+  - Added `has_critical_issues` and `approvable` properties to `EventPlan.to_dict()`.
+- **Expanded Prompt Guidance & Tests (`app/ai/prompts.py`, `tests/test_ai_phase3.py`):** Explicitly listed mandatory nested field names (`title`, `resource_requirements`, `planning_assumptions`) and added `local_start`/`local_end` timezone context; added tests for per-agent token limits, `finish_reason='length'` & `400` truncation, missing nested `title` rejection, and planning checks (`55/55` tests passing).
+
+---
+
 ## [0.5.2] - 2026-12-09 (Code Review Fixes — Schema Truncation, Lease Heartbeat, Retry Cap & Redaction)
 
 ### Fixed

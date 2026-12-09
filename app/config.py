@@ -56,6 +56,9 @@ class BaseConfig:
     GROQ_MAX_RETRIES: int = 3
     GROQ_MAX_RETRY_WAIT: float = 25.0
     GROQ_MAX_COMPLETION_TOKENS: int = 4096
+    GROQ_MAX_TOKENS_MASTERMIND: int = 2400
+    GROQ_MAX_TOKENS_WORKHORSE: int = 4500
+    GROQ_MAX_TOKENS_DEVILS_ADVOCATE: int = 2600
 
     @classmethod
     def validate(cls, config_mapping: dict[str, Any]) -> None:

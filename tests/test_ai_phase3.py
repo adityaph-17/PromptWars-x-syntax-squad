@@ -20,6 +20,7 @@ from app.ai import (
     AIQuotaExceededError,
     AIRateLimitError,
     AITimeoutError,
+    AITokenLimitError,
     AIValidationError,
     DevilsAdvocateAgent,
     GroqClient,
@@ -29,12 +30,19 @@ from app.ai import (
     extract_retry_after_from_exception,
     parse_duration_seconds,
 )
+from app.ai.prompts import build_event_context_payload
 from app.extensions import db
 from app.logging_config import redact_sensitive_text
 from app.models.ai import AgentLog, AgentRun, EventPlan
 from app.models.event import Event
 from app.schemas.ai import DevilsAdvocateOutput, MastermindOutput, WorkhorseOutput
 from app.services.ai_orchestrator import run_event_planning
+from app.services.planning_checks import (
+    evaluate_plan_consistency,
+    is_plan_approvable,
+    merge_review_issues,
+    verify_event_timing_and_timezone,
+)
 
 
 # ==============================================================================
@@ -617,10 +625,11 @@ def test_failed_agent_execution_saves_failure_log_without_partial_plan(app, clie
     run_data = err["details"]["run"]
     assert run_data["status"] == "failed"
     assert run_data["current_stage"] == "failed"
-    assert run_data["total_tokens"] == 100
+    assert run_data["total_tokens"] == 300
     assert len(run_data["logs"]) == 2
     assert run_data["logs"][0]["status"] == "success"
     assert run_data["logs"][1]["status"] == "validation_error"
+    assert run_data["logs"][1]["total_tokens"] == 200
 
     # Never save an incomplete EventPlan on mid-run failure.
     with app.app_context():
@@ -1099,3 +1108,328 @@ def test_env_overrides_and_bearer_json_secret_redaction(monkeypatch):
     assert "abc123" not in scrubbed
     assert "[REDACTED]" in scrubbed
     assert redact_sensitive_text("Bearer tok_xyz_123") == "Bearer [REDACTED]"
+
+
+def test_per_agent_token_limits_and_truncation_exhaustion(app, client, csrf_client, monkeypatch):
+    monkeypatch.setitem(app.config, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_1", "gsk_tok_1")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_2", "gsk_tok_2")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_3", "gsk_tok_3")
+    monkeypatch.setitem(app.config, "GROQ_MAX_TOKENS_MASTERMIND", 2400)
+    monkeypatch.setitem(app.config, "GROQ_MAX_TOKENS_WORKHORSE", 4500)
+    monkeypatch.setitem(app.config, "GROQ_MAX_TOKENS_DEVILS_ADVOCATE", 2600)
+
+    # 1. Successful run passes distinct completion caps per agent.
+    calls = _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={
+            "gsk_tok_1": lambda _: _fake_groq_response(_sample_mastermind_dict()),
+            "gsk_tok_2": lambda _: _fake_groq_response(_sample_workhorse_dict()),
+            "gsk_tok_3": lambda _: _fake_groq_response(_sample_devils_advocate_dict()),
+        },
+    )
+    csrf_token = _register_and_login(client, csrf_client, email="tokens@example.com")
+    event = _create_sample_event(client, csrf_token)
+    ok_resp = client.post(
+        f"/api/events/{event['id']}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert ok_resp.status_code == 201
+    assert [c["max_completion_tokens"] for c in calls] == [2400, 4500, 2600]
+
+    # 2. HTTP 200 finish_reason='length' rejects partial JSON cleanly and records usage.
+    truncated_resp = SimpleNamespace(
+        choices=[
+            SimpleNamespace(
+                finish_reason="length",
+                message=SimpleNamespace(content='{"plan_summary":"partial...'),
+            )
+        ],
+        usage=SimpleNamespace(prompt_tokens=600, completion_tokens=4500, total_tokens=5100),
+    )
+    calls_len = _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={
+            "gsk_tok_1": lambda _: _fake_groq_response(_sample_mastermind_dict(), prompt_tokens=100, completion_tokens=150),
+            "gsk_tok_2": lambda _: truncated_resp,
+            "gsk_tok_3": lambda _: _fake_groq_response(_sample_devils_advocate_dict()),
+        },
+    )
+    fail_resp = client.post(
+        f"/api/events/{event['id']}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert fail_resp.status_code == 502
+    err = fail_resp.get_json()["error"]
+    assert err["code"] == "AI_TOKEN_LIMIT_REACHED"
+    assert len(calls_len) == 2
+    run_info = err["details"]["run"]
+    assert run_info["total_tokens"] == 5350
+    assert run_info["logs"][1]["status"] == "validation_error"
+    assert run_info["logs"][1]["completion_tokens"] == 4500
+
+    # 3. Groq HTTP 400 max completion tokens reached triggers AITokenLimitError with zero retries.
+    req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    trunc_400 = groq.BadRequestError(
+        "Error code: 400 - {'error': {'message': 'max completion tokens reached before generating a valid document', 'code': 'json_validate_failed'}}",
+        response=httpx.Response(400, request=req),
+        body={
+            "error": {
+                "code": "json_validate_failed",
+                "message": "max completion tokens reached before generating a valid document: missing properties: 'resource_requirements', 'planning_assumptions'",
+                "failed_generation": '{"plan_summary":"truncated"}',
+            }
+        },
+    )
+    calls_400 = _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={
+            "gsk_tok_1": lambda _: _fake_groq_response(_sample_mastermind_dict()),
+            "gsk_tok_2": lambda _: (_ for _ in ()).throw(trunc_400),
+            "gsk_tok_3": lambda _: _fake_groq_response(_sample_devils_advocate_dict()),
+        },
+    )
+    fail_400 = client.post(
+        f"/api/events/{event['id']}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert fail_400.status_code == 502
+    assert fail_400.get_json()["error"]["code"] == "AI_TOKEN_LIMIT_REACHED"
+    assert len(calls_400) == 2
+
+
+def test_missing_title_in_schedule_and_checklist_rejected_strictly(app, client, csrf_client, monkeypatch):
+    monkeypatch.setitem(app.config, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_1", "gsk_miss_1")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_2", "gsk_miss_2")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_3", "gsk_miss_3")
+
+    missing_titles = _sample_workhorse_dict()
+    del missing_titles["schedule_items"][0]["title"]
+    del missing_titles["checklist_tasks"][0]["title"]
+
+    _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={
+            "gsk_miss_1": lambda _: _fake_groq_response(_sample_mastermind_dict()),
+            "gsk_miss_2": lambda _: _fake_groq_response(missing_titles),
+            "gsk_miss_3": lambda _: _fake_groq_response(_sample_devils_advocate_dict()),
+        },
+    )
+
+    csrf_token = _register_and_login(client, csrf_client, email="missing_title@example.com")
+    event = _create_sample_event(client, csrf_token)
+    resp = client.post(
+        f"/api/events/{event['id']}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert resp.status_code == 502
+    err = resp.get_json()["error"]
+    assert err["code"] == "AI_INVALID_OUTPUT"
+    assert "schedule_items" in err["details"]["run"]["logs"][1]["error_detail"]
+    assert "checklist_tasks" in err["details"]["run"]["logs"][1]["error_detail"]
+    with app.app_context():
+        assert EventPlan.query.filter_by(event_id=uuid.UUID(event["id"])).count() == 0
+
+
+def test_planning_checks_enforce_budget_catering_schedule_timezone_and_approval_gates(app):
+    with app.app_context():
+        # Pune event mirroring real 200-guest, 160m, INR 10,000 edge case + Asia/Kolkata TZ
+        pune_event = Event(
+            id=uuid.uuid4(),
+            owner_user_id=uuid.uuid4(),
+            title="Pune Founders Meetup",
+            event_type="conference",
+            start_at=datetime(2027, 6, 20, 4, 30, tzinfo=timezone.utc),  # 10:00 IST
+            end_at=datetime(2027, 6, 20, 7, 10, tzinfo=timezone.utc),    # 12:40 IST (160m)
+            timezone="Asia/Kolkata",
+            location="Community Hall Pune",
+            guest_count=200,
+            budget_total=Decimal("10000.00"),
+            currency="INR",
+        )
+
+        ctx = build_event_context_payload(pune_event)
+        assert ctx["timezone"] == "Asia/Kolkata"
+        assert ctx["local_start"].endswith("+05:30")
+        assert ctx["local_end"].endswith("+05:30")
+        assert ctx["duration_minutes"] == 160
+
+        bad_workhorse = WorkhorseOutput(
+            plan_summary="Draft schedule with budget mismatch, overlaps, missing teardown, and low catering.",
+            currency="INR",
+            schedule_items=[
+                {
+                    "title": "Quick Room Prep",
+                    "category": "Setup",
+                    "start_offset_minutes": 0,
+                    "duration_minutes": 10,  # Too short (<15m)
+                    "assigned_role": "Ops",
+                    "notes": "Short prep",
+                },
+                {
+                    "title": "Main Talk & Q&A",
+                    "category": "Program",
+                    "start_offset_minutes": 5,  # Overlaps setup
+                    "duration_minutes": 170,    # Ends at 175m > 160m event duration
+                    "assigned_role": "Host",
+                    "notes": "Keynote",
+                },
+            ],
+            budget_allocations=[
+                {
+                    "category": "Venue",
+                    "estimated_amount": 5000.00,
+                    "price_source": "ai_estimate",
+                    "rationale": "Hall fee",
+                },
+                {
+                    "category": "Catering Refreshments",
+                    "estimated_amount": 2000.00,  # 2000 / 200 = 10 INR/guest < 150 INR threshold!
+                    "price_source": "ai_estimate",
+                    "rationale": "Tea and snacks",
+                },
+            ],
+            checklist_tasks=[
+                {
+                    "title": "Book community hall contract",
+                    "category": "Venue",
+                    "priority": "critical",
+                    "due_days_before_event": 0,  # Pre-event booking wrongly scheduled on day 0
+                    "assigned_role": "Organizer",
+                    "dependencies": [],
+                }
+            ],
+            resource_requirements=[
+                {"name": "Chairs", "category": "Seating", "quantity": 200, "unit": "units", "notes": ""}
+            ],
+            planning_assumptions=["Community hall fits 200 attendees."],
+        )
+
+        issues = evaluate_plan_consistency(pune_event, bad_workhorse)
+        codes = {issue["code"]: issue["severity"] for issue in issues}
+        assert codes["BUDGET_ALLOCATION_MISMATCH"] == "high"
+        assert codes["UNREALISTIC_PER_PERSON_CATERING"] == "critical"
+        assert codes["UNVERIFIED_MARKET_PRICES"] == "medium"
+        assert codes["UNVERIFIED_VENUE_CAPACITY"] == "high"
+        assert codes["SCHEDULE_EXCEEDS_EVENT_WINDOW"] == "critical"
+        assert codes["SCHEDULE_OVERLAP"] == "critical"
+        assert codes["INSUFFICIENT_SETUP_DURATION"] == "high"
+        assert codes["INSUFFICIENT_TEARDOWN_DURATION"] == "high"
+        assert codes["PRE_EVENT_TASK_DUE_DAY_ZERO"] == "medium"
+
+        # Invalid timezone is caught explicitly
+        bad_tz_event = Event(
+            id=uuid.uuid4(),
+            owner_user_id=uuid.uuid4(),
+            title="Bad TZ",
+            event_type="conference",
+            start_at=datetime(2027, 6, 20, 4, 30, tzinfo=timezone.utc),
+            end_at=datetime(2027, 6, 20, 7, 10, tzinfo=timezone.utc),
+            timezone="Invalid/Zone_Name",
+            location="Hall",
+            guest_count=50,
+            budget_total=Decimal("5000.00"),
+            currency="USD",
+        )
+        tz_issues = verify_event_timing_and_timezone(bad_tz_event)
+        assert tz_issues[0]["code"] == "INVALID_EVENT_TIMEZONE"
+
+        # Preserve Devil's Advocate issues and enforce approval block even if ai_verified were toggled
+        da = DevilsAdvocateOutput(**_sample_devils_advocate_dict())
+        merged = merge_review_issues(da, issues)
+        assert any(m["code"] == "SCHED_SETUP_BUFFER" and m["source"] == "devils_advocate" for m in merged)
+        ok_unverified, _ = is_plan_approvable(ai_verified=False, review_issues=merged)
+        assert ok_unverified is False
+        ok_critical, reason = is_plan_approvable(ai_verified=True, review_issues=merged)
+        assert ok_critical is False
+        assert "critical" in reason.lower()
+
+        # Verify clean schedule + exact Decimal budget still preserves unverified gates without math/schedule issues
+        clean_event = Event(
+            id=uuid.uuid4(),
+            owner_user_id=uuid.uuid4(),
+            title="Clean Budget Summit",
+            event_type="conference",
+            start_at=datetime(2027, 6, 20, 9, 0, tzinfo=timezone.utc),
+            end_at=datetime(2027, 6, 20, 14, 0, tzinfo=timezone.utc),  # 300m
+            timezone="UTC",
+            location="Main Hall",
+            guest_count=100,
+            budget_total=Decimal("10000.00"),
+            currency="USD",
+        )
+        clean_workhorse = WorkhorseOutput(
+            plan_summary="Aligned schedule with proper setup, catering, keynote, and teardown blocks.",
+            currency="USD",
+            schedule_items=[
+                {
+                    "title": "Venue Setup & Soundcheck",
+                    "category": "Setup",
+                    "start_offset_minutes": 0,
+                    "duration_minutes": 30,
+                    "assigned_role": "Production Lead",
+                    "notes": "Load-in",
+                },
+                {
+                    "title": "Main Summit Session",
+                    "category": "Program",
+                    "start_offset_minutes": 30,
+                    "duration_minutes": 240,
+                    "assigned_role": "Host",
+                    "notes": "Keynote and lunch",
+                },
+                {
+                    "title": "Venue Teardown & Strike",
+                    "category": "Teardown",
+                    "start_offset_minutes": 270,
+                    "duration_minutes": 30,
+                    "assigned_role": "Production Lead",
+                    "notes": "Close-out",
+                },
+            ],
+            budget_allocations=[
+                {
+                    "category": "Venue Rental",
+                    "estimated_amount": 5000.00,
+                    "price_source": "ai_estimate",
+                    "rationale": "Estimated venue fee",
+                },
+                {
+                    "category": "Catering & Beverages",
+                    "estimated_amount": 3500.00,  # $35/guest >= $12 threshold
+                    "price_source": "ai_estimate",
+                    "rationale": "Estimated lunch and coffee",
+                },
+                {
+                    "category": "Contingency Buffer",
+                    "estimated_amount": 1500.00,
+                    "price_source": "ai_estimate",
+                    "rationale": "15% buffer",
+                },
+            ],
+            checklist_tasks=[
+                {
+                    "title": "Sign venue agreement",
+                    "category": "Venue",
+                    "priority": "critical",
+                    "due_days_before_event": 30,
+                    "assigned_role": "Organizer",
+                    "dependencies": [],
+                }
+            ],
+            resource_requirements=[
+                {"name": "Projector & PA", "category": "AV", "quantity": 1, "unit": "system", "notes": ""}
+            ],
+            planning_assumptions=["Catering quote pending."],
+        )
+        clean_issues = evaluate_plan_consistency(clean_event, clean_workhorse)
+        assert {i["code"] for i in clean_issues} == {"UNVERIFIED_MARKET_PRICES", "UNVERIFIED_VENUE_CAPACITY"}
+        ok_unverified_evidence, _ = is_plan_approvable(ai_verified=True, review_issues=clean_issues, has_verified_evidence=False)
+        assert ok_unverified_evidence is False
+        ok_verified_evidence, _ = is_plan_approvable(ai_verified=True, review_issues=clean_issues, has_verified_evidence=True)
+        assert ok_verified_evidence is True

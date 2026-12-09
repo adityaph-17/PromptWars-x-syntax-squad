@@ -62,9 +62,16 @@ class BaseAgent:
 
     definition: AgentDefinition
 
-    def __init__(self, client: GroqClient, api_key: str) -> None:
+    def __init__(
+        self,
+        client: GroqClient,
+        api_key: str,
+        *,
+        max_completion_tokens: int | None = None,
+    ) -> None:
         self.client = client
         self.api_key = api_key
+        self.max_completion_tokens = max_completion_tokens
 
 
 class MastermindAgent(BaseAgent):
@@ -85,6 +92,7 @@ class MastermindAgent(BaseAgent):
             system_prompt=MASTERMIND_SYSTEM_PROMPT,
             user_payload=payload,
             temperature=0.2,
+            max_completion_tokens=self.max_completion_tokens,
         )
         return payload, result
 
@@ -115,6 +123,7 @@ class WorkhorseAgent(BaseAgent):
             system_prompt=WORKHORSE_SYSTEM_PROMPT,
             user_payload=payload,
             temperature=0.2,
+            max_completion_tokens=self.max_completion_tokens,
         )
         return payload, result
 
@@ -147,5 +156,6 @@ class DevilsAdvocateAgent(BaseAgent):
             system_prompt=DEVILS_ADVOCATE_SYSTEM_PROMPT,
             user_payload=payload,
             temperature=0.15,
+            max_completion_tokens=self.max_completion_tokens,
         )
         return payload, result

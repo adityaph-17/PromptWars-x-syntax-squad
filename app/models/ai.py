@@ -356,6 +356,23 @@ class EventPlan(db.Model):
     event = relationship("Event", back_populates="plans")
     agent_run = relationship("AgentRun", back_populates="plan")
 
+    @property
+    def has_critical_issues(self) -> bool:
+        return any(
+            str(issue.get("severity") or "").lower() == "critical"
+            for issue in (self.review_issues or [])
+        )
+
+    @property
+    def approvable(self) -> bool:
+        from app.services.planning_checks import is_plan_approvable
+
+        ok, _ = is_plan_approvable(
+            ai_verified=bool(self.ai_verified),
+            review_issues=list(self.review_issues or []),
+        )
+        return ok
+
     def to_dict(self, include_outputs: bool = True) -> dict[str, object]:
         payload: dict[str, object] = {
             "id": str(self.id),
@@ -366,6 +383,8 @@ class EventPlan(db.Model):
             "status": self.status,
             "is_current": self.is_current,
             "ai_verified": self.ai_verified,
+            "has_critical_issues": self.has_critical_issues,
+            "approvable": self.approvable,
             "strategy_summary": self.strategy_summary,
             "total_estimated_cost": f"{Decimal(self.total_estimated_cost):.2f}",
             "currency": self.currency,

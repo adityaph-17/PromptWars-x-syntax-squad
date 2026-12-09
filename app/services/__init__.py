@@ -38,6 +38,12 @@ from app.services.event_service import (
     update_event,
 )
 from app.services.health_service import check_database_health
+from app.services.planning_checks import (
+    evaluate_plan_consistency,
+    is_plan_approvable,
+    merge_review_issues,
+    verify_event_timing_and_timezone,
+)
 
 __all__ = [
     "AgentRunNotFoundError",
@@ -58,18 +64,22 @@ __all__ = [
     "check_database_health",
     "create_event",
     "delete_event",
+    "evaluate_plan_consistency",
     "get_event_agent_run",
     "get_event_plan",
     "get_latest_event_plan",
     "get_user_event",
+    "is_plan_approvable",
     "list_event_agent_runs",
     "list_event_plans",
     "list_user_events",
     "map_ai_error_to_http",
     "merge_patch_with_event",
+    "merge_review_issues",
     "register_user",
     "resolve_agent_api_keys",
     "run_event_planning",
     "update_event",
     "update_user_profile",
+    "verify_event_timing_and_timezone",
 ]

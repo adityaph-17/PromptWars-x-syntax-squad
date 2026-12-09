@@ -29,6 +29,7 @@ from app.ai.client import (
     AIQuotaExceededError,
     AIRateLimitError,
     AITimeoutError,
+    AITokenLimitError,
     AIValidationError,
     GroqClient,
 )
@@ -37,6 +38,10 @@ from app.logging_config import redact_sensitive_text
 from app.models.ai import AgentLog, AgentRun, EventPlan
 from app.models.event import Event
 from app.services.event_service import get_user_event
+from app.services.planning_checks import (
+    evaluate_plan_consistency,
+    merge_review_issues,
+)
 
 
 class OrchestratorError(Exception):
@@ -118,6 +123,8 @@ def map_ai_error_to_http(error: AIError) -> tuple[str, int]:
         return "AI_QUOTA_EXHAUSTED", 429
     if isinstance(error, AIRateLimitError):
         return "AI_RATE_LIMITED", 429
+    if isinstance(error, AITokenLimitError):
+        return "AI_TOKEN_LIMIT_REACHED", 502
     if isinstance(error, AIValidationError):
         return "AI_INVALID_OUTPUT", 502
     if isinstance(error, AIProviderError):
@@ -234,6 +241,10 @@ def _record_stage_failure(
     error: AIError,
     latency_ms: int,
 ) -> None:
+    err_prompt_tokens = max(0, int(getattr(error, "prompt_tokens", 0) or 0))
+    err_completion_tokens = max(0, int(getattr(error, "completion_tokens", 0) or 0))
+    err_total_tokens = max(0, int(getattr(error, "total_tokens", 0) or (err_prompt_tokens + err_completion_tokens)))
+
     log_entry = AgentLog(
         agent_run_id=run.id,
         agent_role=agent_role,
@@ -246,11 +257,14 @@ def _record_stage_failure(
         raw_response_excerpt=error.raw_excerpt,
         error_detail=redact_sensitive_text(str(error)),
         latency_ms=max(0, latency_ms),
-        prompt_tokens=0,
-        completion_tokens=0,
-        total_tokens=0,
+        prompt_tokens=err_prompt_tokens,
+        completion_tokens=err_completion_tokens,
+        total_tokens=err_total_tokens,
     )
     db.session.add(log_entry)
+    run.prompt_tokens += err_prompt_tokens
+    run.completion_tokens += err_completion_tokens
+    run.total_tokens += err_total_tokens
     run.status = "failed"
     run.current_stage = "failed"
     run.error_message = error.user_message
@@ -282,12 +296,14 @@ def _create_versioned_plan(
     )
     next_version = int(max_version) + 1
 
-    # Mark plan as needs_review whenever Devil's Advocate requests revision or flags issues.
-    # Never mark verified or approved in Phase 3 without Phase 4 deterministic verification.
+    # Merge preserved Devil's Advocate issues with deterministic backend audit findings.
+    # Never mark ai_verified=True or status='approved'/'verified' without Phase 4 verification.
+    backend_issues = evaluate_plan_consistency(event, workhorse_output)
+    merged_issues = merge_review_issues(devils_advocate_output, backend_issues)
     plan_status = (
         "needs_review"
         if devils_advocate_output.review_status == "needs_revision"
-        or len(devils_advocate_output.identified_issues) > 0
+        or len(merged_issues) > 0
         else "draft"
     )
 
@@ -308,9 +324,7 @@ def _create_versioned_plan(
         schedule_items=[item.model_dump(mode="json") for item in workhorse_output.schedule_items],
         budget_items=[item.model_dump(mode="json") for item in workhorse_output.budget_allocations],
         checklist_tasks=[item.model_dump(mode="json") for item in workhorse_output.checklist_tasks],
-        review_issues=[
-            item.model_dump(mode="json") for item in devils_advocate_output.identified_issues
-        ],
+        review_issues=merged_issues,
     )
     db.session.add(plan)
     return plan
@@ -417,9 +431,21 @@ def run_event_planning(
         )
         return OrchestrationOutcome(run=run, plan=None, error=err)
 
-    mastermind_agent = MastermindAgent(client, keys.get("mastermind", ""))
-    workhorse_agent = WorkhorseAgent(client, keys.get("workhorse", ""))
-    devils_agent = DevilsAdvocateAgent(client, keys.get("devils_advocate", ""))
+    mastermind_agent = MastermindAgent(
+        client,
+        keys.get("mastermind", ""),
+        max_completion_tokens=int(cfg.get("GROQ_MAX_TOKENS_MASTERMIND", 2400)),
+    )
+    workhorse_agent = WorkhorseAgent(
+        client,
+        keys.get("workhorse", ""),
+        max_completion_tokens=int(cfg.get("GROQ_MAX_TOKENS_WORKHORSE", 4500)),
+    )
+    devils_agent = DevilsAdvocateAgent(
+        client,
+        keys.get("devils_advocate", ""),
+        max_completion_tokens=int(cfg.get("GROQ_MAX_TOKENS_DEVILS_ADVOCATE", 2600)),
+    )
 
     # Stage 1: Mastermind
     mastermind_res, stage_err = _execute_agent_stage(

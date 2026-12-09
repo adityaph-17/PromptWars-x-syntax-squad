@@ -68,6 +68,18 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     except ValueError:
         app.config["GROQ_MAX_COMPLETION_TOKENS"] = 4096
 
+    for env_key, default_val, low_bound in (
+        ("GROQ_MAX_TOKENS_MASTERMIND", 2400, 1024),
+        ("GROQ_MAX_TOKENS_WORKHORSE", 4500, 3000),
+        ("GROQ_MAX_TOKENS_DEVILS_ADVOCATE", 2600, 1024),
+    ):
+        try:
+            raw_val = os.getenv(env_key)
+            parsed = int(raw_val) if raw_val not in (None, "") else default_val
+            app.config[env_key] = max(low_bound, min(8192, parsed))
+        except ValueError:
+            app.config[env_key] = default_val
+
     if test_config:
         app.config.update(test_config)
 
