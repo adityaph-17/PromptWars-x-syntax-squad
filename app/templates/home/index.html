@@ -197,7 +197,7 @@
       {{ section_heading(
         'Services & Capabilities',
         'Designed for Every Stage of Your Event',
-        'Create events and run three-agent AI planning drafts today. Deterministic backend rule verification is arriving in the next phase.'
+        'Create events and collaborate with our three planning specialists today. Automated plan verification is arriving soon.'
       ) }}
 
       <div class="grid grid-4" data-reveal>
@@ -336,9 +336,9 @@
         <div class="contact-card" style="border: 0; border-radius: 0; box-shadow: none;">
           <div>
             <span class="section-eyebrow">Get in Touch</span>
-            <h2 class="section-title contact-title">Follow Progress or Open Your Account</h2>
+            <h2 class="section-title contact-title">Start Planning with Confidence</h2>
             <p class="section-subtitle">
-              Agent Trio is actively growing. Follow project updates on our official GitHub page, or create your account today.
+              Browse quick answers, explore upcoming capabilities on our product roadmap, or sign in to organize your next event.
             </p>
           </div>
 
@@ -351,11 +351,9 @@
             </a>
             <a
               class="btn btn-outline btn-md"
-              href="https://github.com/adityaph-17/PromptWars-x-syntax-squad"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="{{ url_for('web.roadmap') }}"
             >
-              Project Updates on GitHub
+              Product Roadmap
             </a>
             {% if current_user %}
               {{ button('Go to Dashboard', href=url_for('web.dashboard'), variant='primary', size='md') }}

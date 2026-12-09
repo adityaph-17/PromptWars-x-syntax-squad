@@ -27,7 +27,7 @@
   {% endif %}
 {% endmacro %}
 
-{% macro form_field(name, label, value='', type='text', required=false, error=none, help_text=none, autocomplete=none, placeholder='') %}
+{% macro form_field(name, label, value='', type='text', required=false, error=none, help_text=none, autocomplete=none, placeholder='', attrs='') %}
 <div class="form-field">
   <label class="form-label" for="{{ name }}">
     {{ label }}{% if required %}<span class="required-mark" aria-hidden="true">*</span>{% endif %}
@@ -42,6 +42,7 @@
     {% if autocomplete %}autocomplete="{{ autocomplete }}"{% endif %}
     {% if required %}required{% endif %}
     {% if error %}aria-invalid="true" aria-describedby="{{ name }}-error"{% elif help_text %}aria-describedby="{{ name }}-help"{% endif %}
+    {{ attrs|safe }}
   >
   {% if error %}
   <p class="form-error" id="{{ name }}-error" role="alert">{{ error }}</p>

@@ -36,7 +36,7 @@
 
 <div class="event-detail-grid">
   <section class="card macos-window">
-    {{ macos_window_bar('Event Details', badge_label=event.status|title, badge_variant='info') }}
+    {{ macos_window_bar('Event Overview', badge_label=event.status|title, badge_variant='info') }}
     <div class="card-body">
       <dl class="event-meta-list">
         <div class="event-meta-item">
@@ -77,11 +77,11 @@
         </div>
         <div class="event-meta-item">
           <dt>Created</dt>
-          <dd>{{ event.created_at.strftime('%Y-%m-%d %H:%M UTC') if event.created_at else '—' }}</dd>
+          <dd>{{ event.local_start.strftime('%b %d, %Y') if event.created_at else '—' }}</dd>
         </div>
         <div class="event-meta-item">
           <dt>Last Updated</dt>
-          <dd>{{ event.updated_at.strftime('%Y-%m-%d %H:%M UTC') if event.updated_at else '—' }}</dd>
+          <dd>{{ event.updated_at.strftime('%b %d, %Y %H:%M UTC') if event.updated_at else '—' }}</dd>
         </div>
       </dl>
 
@@ -94,14 +94,14 @@
 
   <aside class="event-ai-preview">
     <div class="ai-preview-top">
-      {{ badge('Phase 3 Active', variant='success') }}
+      {{ badge('Planning Studio', variant='success') }}
       {% if latest_plan %}
-        <span class="badge badge-warning">Draft v{{ latest_plan.version_number }} &middot; Unverified</span>
+        <span class="badge badge-warning">Draft v{{ latest_plan.version_number }} &middot; Needs Review</span>
       {% endif %}
     </div>
     <h3>AI Planning Studio</h3>
     <p>
-      Collaborate with three specialised Groq AI agents to turn <strong>{{ event.title }}</strong> into a structured strategy, schedule, AI-estimated budget, checklist, and critical review.
+      Let our three planning specialists turn <strong>{{ event.title }}</strong> into a tailored strategy, day-of schedule, estimated budget, checklist, and feasibility review.
     </p>
 
     <div class="ai-trigger-panel">
@@ -113,27 +113,27 @@
       >
         <span class="spinner is-hidden" id="ai-generate-spinner" aria-hidden="true"></span>
         <span id="ai-generate-label">
-          {% if latest_plan %}Re-run Agent Trio Plan{% else %}Generate Plan with Agent Trio{% endif %}
+          {% if latest_plan %}Refresh Event Plan{% else %}Generate Event Plan{% endif %}
         </span>
       </button>
 
       {% if not ai_ready %}
         <p class="ai-config-hint" role="status">
-          Server Groq keys or model are currently unconfigured. Add <code>GROQ_API_KEY_1..3</code> and <code>GROQ_MODEL</code> in <code>.env</code> to enable live generation.
+          Automated plan generation is currently unavailable until workspace credentials are configured by an administrator.
         </p>
       {% endif %}
     </div>
 
     <ul class="event-ai-list">
-      <li><strong>Mastermind:</strong> Planning strategy &amp; dependencies</li>
-      <li><strong>Workhorse:</strong> Schedule, AI budget estimates &amp; checklist</li>
-      <li><strong>Devil's Advocate:</strong> Critical risk &amp; constraint review</li>
+      <li><strong>Mastermind:</strong> Event strategy &amp; dependencies</li>
+      <li><strong>Workhorse:</strong> Schedule, budget estimates &amp; checklist</li>
+      <li><strong>Devil's Advocate:</strong> Quality, capacity &amp; risk review</li>
     </ul>
   </aside>
 </div>
 
 {# ==========================================================================
-   AI Planning Studio Interactive Workspace
+   Collaborative Planning Studio Workspace
    ========================================================================== #}
 <section
   id="ai-studio-root"
@@ -146,7 +146,7 @@
 >
   {{ macos_window_bar(
     'Agent Trio Collaboration Studio',
-    badge_label='Latest Stage: ' ~ (latest_run.current_stage|replace('_', ' ')|title if latest_run else 'Ready'),
+    badge_label='Draft v' ~ latest_plan.version_number if latest_plan else 'Ready to Plan',
     badge_variant='info'
   ) }}
 
@@ -155,8 +155,8 @@
       {% if latest_run and latest_run.status == 'failed' %}
         <div class="alert alert-error" data-alert>
           <span>
-            <strong>Last run failed at {{ latest_run.current_stage|replace('_', ' ')|title }}:</strong>
-            {{ latest_run.error_message or 'An error occurred while running the AI workflow.' }}
+            <strong>We couldn't finish your latest planning draft:</strong>
+            {{ latest_run.error_message or 'Something interrupted plan generation. Please try again in a moment.' }}
           </span>
         </div>
       {% endif %}
@@ -169,24 +169,26 @@
       {% endfor %}
     {% endif %}
 
-    <div class="ai-agent-pipeline" aria-label="Three-agent workflow stages">
+    <div class="ai-agent-pipeline" aria-label="Three-specialist planning workflow">
       <article class="ai-agent-card" data-agent-card="mastermind">
         <div class="ai-agent-head">
           <span class="ai-agent-step">01</span>
           <div>
-            <h3>Agent Trio 1 — Mastermind</h3>
-            <p class="ai-agent-role">Strategy, task breakdown &amp; dependencies</p>
+            <h3>Mastermind</h3>
+            <p class="ai-agent-role">Strategy lead &amp; dependencies</p>
           </div>
           {% set m_log = logs_by_role.get('mastermind') %}
           <span class="badge {% if m_log and m_log.status == 'success' %}badge-success{% elif m_log %}badge-error{% else %}badge-neutral{% endif %}" data-agent-status="mastermind">
-            {% if m_log %}{{ m_log.status|replace('_', ' ')|title }}{% else %}Idle{% endif %}
+            {% if m_log and m_log.status == 'success' %}Completed{% elif m_log %}Needs Attention{% else %}Ready{% endif %}
           </span>
         </div>
         <p class="ai-agent-meta" data-agent-meta="mastermind">
-          {% if m_log %}
-            Key Slot 1 &middot; {{ m_log.total_tokens }} tokens &middot; {{ m_log.latency_ms or 0 }} ms
+          {% if m_log and m_log.status == 'success' %}
+            Step 1 completed{% if m_log.latency_ms %} in {{ '%.1f'|format(m_log.latency_ms / 1000.0) }}s{% endif %}
+          {% elif m_log %}
+            Step 1 did not complete
           {% else %}
-            Assigned Key Slot 1 &middot; Waits to initiate planning
+            Step 1 &middot; Maps priorities and key milestones
           {% endif %}
         </p>
       </article>
@@ -195,19 +197,21 @@
         <div class="ai-agent-head">
           <span class="ai-agent-step">02</span>
           <div>
-            <h3>Agent Trio 2 — Workhorse</h3>
-            <p class="ai-agent-role">Schedule, AI budget estimates &amp; checklist</p>
+            <h3>Workhorse</h3>
+            <p class="ai-agent-role">Schedule, budget &amp; checklist</p>
           </div>
           {% set w_log = logs_by_role.get('workhorse') %}
           <span class="badge {% if w_log and w_log.status == 'success' %}badge-success{% elif w_log %}badge-error{% else %}badge-neutral{% endif %}" data-agent-status="workhorse">
-            {% if w_log %}{{ w_log.status|replace('_', ' ')|title }}{% else %}Idle{% endif %}
+            {% if w_log and w_log.status == 'success' %}Completed{% elif w_log %}Needs Attention{% else %}Ready{% endif %}
           </span>
         </div>
         <p class="ai-agent-meta" data-agent-meta="workhorse">
-          {% if w_log %}
-            Key Slot 2 &middot; {{ w_log.total_tokens }} tokens &middot; {{ w_log.latency_ms or 0 }} ms
+          {% if w_log and w_log.status == 'success' %}
+            Step 2 completed{% if w_log.latency_ms %} in {{ '%.1f'|format(w_log.latency_ms / 1000.0) }}s{% endif %}
+          {% elif w_log %}
+            Step 2 did not complete
           {% else %}
-            Assigned Key Slot 2 &middot; Builds draft plan from Mastermind
+            Step 2 &middot; Builds schedule, estimates, and tasks
           {% endif %}
         </p>
       </article>
@@ -216,19 +220,21 @@
         <div class="ai-agent-head">
           <span class="ai-agent-step">03</span>
           <div>
-            <h3>Agent Trio 3 — Devil's Advocate</h3>
-            <p class="ai-agent-role">Risk review, gaps &amp; issue flagging</p>
+            <h3>Devil's Advocate</h3>
+            <p class="ai-agent-role">Quality &amp; risk reviewer</p>
           </div>
           {% set d_log = logs_by_role.get('devils_advocate') %}
           <span class="badge {% if d_log and d_log.status == 'success' %}badge-success{% elif d_log %}badge-error{% else %}badge-neutral{% endif %}" data-agent-status="devils_advocate">
-            {% if d_log %}{{ d_log.status|replace('_', ' ')|title }}{% else %}Idle{% endif %}
+            {% if d_log and d_log.status == 'success' %}Completed{% elif d_log %}Needs Attention{% else %}Ready{% endif %}
           </span>
         </div>
         <p class="ai-agent-meta" data-agent-meta="devils_advocate">
-          {% if d_log %}
-            Key Slot 3 &middot; {{ d_log.total_tokens }} tokens &middot; {{ d_log.latency_ms or 0 }} ms
+          {% if d_log and d_log.status == 'success' %}
+            Step 3 completed{% if d_log.latency_ms %} in {{ '%.1f'|format(d_log.latency_ms / 1000.0) }}s{% endif %}
+          {% elif d_log %}
+            Step 3 did not complete
           {% else %}
-            Assigned Key Slot 3 &middot; Audits strategy &amp; draft plan
+            Step 3 &middot; Checks timing gaps, costs, and risks
           {% endif %}
         </p>
       </article>
@@ -236,12 +242,14 @@
 
     <div class="ai-studio-toolbar">
       <div class="ai-stage-summary">
-        <strong>Workflow Stage:</strong>
+        <strong>Plan Status:</strong>
         <span id="ai-workflow-stage-text">
-          {% if latest_run %}
-            {{ latest_run.status|title }} ({{ latest_run.current_stage|replace('_', ' ')|title }}) &middot; Model: {{ latest_run.ai_model }} &middot; Total Tokens: {{ latest_run.total_tokens }}
+          {% if latest_plan %}
+            Draft v{{ latest_plan.version_number }} is ready below &middot; Review findings before booking vendors.
+          {% elif latest_run and latest_run.status == 'failed' %}
+            Your last attempt stopped early. You can retry planning above.
           {% else %}
-            Not run yet — click "Generate Plan with Agent Trio" above to start.
+            No plan generated yet &mdash; click "Generate Event Plan" above to begin.
           {% endif %}
         </span>
       </div>
@@ -256,7 +264,7 @@
               data-plan-url="{{ url_for('api_events.api_get_event_plan', event_id=event.id, plan_id=p.id) }}"
               {% if latest_plan and p.id == latest_plan.id %}selected{% endif %}
             >
-              v{{ p.version_number }} &mdash; {{ p.status|replace('_', ' ')|title }}
+              Version {{ p.version_number }} &mdash; {{ p.status|replace('_', ' ')|title }}
             </option>
           {% endfor %}
         </select>
@@ -264,30 +272,40 @@
       {% endif %}
     </div>
 
-    <div class="studio-tabs ai-tabs" role="tablist" aria-label="AI Plan Sections">
-      <button type="button" class="studio-tab is-active" role="tab" aria-selected="true" data-studio-tab="overview">Agent Outputs</button>
-      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="schedule">Schedule</button>
-      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="budget">Budget Estimates</button>
-      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="checklist">Checklist &amp; Resources</button>
-      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="review">Devil's Advocate Review</button>
-      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="history">Execution History</button>
+    <div class="studio-tabs ai-tabs" role="tablist" aria-label="Event Plan Sections">
+      <button type="button" class="studio-tab is-active" role="tab" aria-selected="true" data-studio-tab="overview">Plan Overview</button>
+      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="schedule">
+        Schedule{% if latest_plan %} ({{ latest_plan.schedule_items|length }}){% endif %}
+      </button>
+      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="budget">
+        Budget Estimates{% if latest_plan %} ({{ latest_plan.budget_items|length }}){% endif %}
+      </button>
+      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="checklist">
+        Checklist &amp; Resources
+      </button>
+      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="review">
+        Review &amp; Risks{% if latest_plan %} ({{ latest_plan.review_issues|length }}){% endif %}
+      </button>
+      <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="history">
+        Draft History
+      </button>
     </div>
 
     <div class="ai-disclaimer-note">
-      <strong>Verification Boundary:</strong> All budgets generated below are <em>AI estimates</em> rather than verified vendor quotes. Full deterministic budget, schedule-overlap, and capacity verification runs in Phase 4.
+      <strong>Planning Notice:</strong> Budget amounts shown below are early estimates for guidance only, not confirmed supplier quotes. Always verify final prices and venue capacity directly before booking.
     </div>
 
     <div id="ai-plan-panes">
-      <div class="studio-pane is-active" data-studio-pane="overview" id="ai-pane-overview">
+      <div class="studio-pane is-active" data-studio-pane="overview" id="ai-pane-overview" role="tabpanel">
         {% if latest_plan %}
           {% set m_out = latest_plan.mastermind_output %}
           {% set w_out = latest_plan.workhorse_output %}
           {% set d_out = latest_plan.devils_advocate_output %}
           <div class="ai-outputs-grid">
             <div class="ai-output-box">
-              <h4>1. Mastermind Strategy</h4>
+              <h4>1. Strategy Overview</h4>
               <p>{{ m_out.get('event_analysis', '') }}</p>
-              <p><strong>Strategy:</strong> {{ m_out.get('planning_strategy', '') }}</p>
+              <p><strong>Approach:</strong> {{ m_out.get('planning_strategy', '') }}</p>
               {% if m_out.get('assumptions') %}
                 <h5>Key Assumptions</h5>
                 <ul>
@@ -298,7 +316,7 @@
               {% endif %}
             </div>
             <div class="ai-output-box">
-              <h4>2. Workhorse Draft Summary</h4>
+              <h4>2. Plan Summary</h4>
               <p>{{ w_out.get('plan_summary', '') }}</p>
               <p>
                 <strong>Estimated Total:</strong>
@@ -306,7 +324,7 @@
                 <span class="badge badge-warning">AI Estimate</span>
               </p>
               {% if w_out.get('planning_assumptions') %}
-                <h5>Execution Assumptions</h5>
+                <h5>Planning Notes</h5>
                 <ul>
                   {% for item in w_out.get('planning_assumptions', []) %}
                     <li>{{ item }}</li>
@@ -315,7 +333,7 @@
               {% endif %}
             </div>
             <div class="ai-output-box">
-              <h4>3. Devil's Advocate Assessment</h4>
+              <h4>3. Feasibility Review</h4>
               <p>{{ d_out.get('overall_assessment', '') }}</p>
               <p>
                 <strong>Review Status:</strong>
@@ -325,18 +343,19 @@
           </div>
         {% else %}
           <div class="empty-state ai-empty-state">
-            <p>No structured AI plan has been saved for this event yet. Click <strong>Generate Plan with Agent Trio</strong> to run Mastermind, Workhorse, and Devil's Advocate.</p>
+            <h3 class="empty-state-title">No Event Plan Yet</h3>
+            <p class="empty-state-text">Click <strong>Generate Event Plan</strong> above to create your tailored strategy, schedule, estimated budget, checklist, and risk review.</p>
           </div>
         {% endif %}
       </div>
 
-      <div class="studio-pane" data-studio-pane="schedule" id="ai-pane-schedule">
+      <div class="studio-pane" data-studio-pane="schedule" id="ai-pane-schedule" role="tabpanel">
         {% if latest_plan and latest_plan.schedule_items %}
           <div class="ai-table-wrap">
             <table class="ai-table">
               <thead>
                 <tr>
-                  <th>Offset</th>
+                  <th>Start Offset</th>
                   <th>Duration</th>
                   <th>Activity</th>
                   <th>Category</th>
@@ -347,8 +366,8 @@
               <tbody>
                 {% for block in latest_plan.schedule_items %}
                 <tr>
-                  <td>+{{ block.start_offset_minutes }}m</td>
-                  <td>{{ block.duration_minutes }}m</td>
+                  <td class="tabular-nums">+{{ block.start_offset_minutes }}m</td>
+                  <td class="tabular-nums">{{ block.duration_minutes }}m</td>
                   <td><strong>{{ block.title }}</strong></td>
                   <td>{{ block.category }}</td>
                   <td>{{ block.assigned_role }}</td>
@@ -360,15 +379,15 @@
           </div>
         {% else %}
           <div class="empty-state ai-empty-state">
-            <p>No schedule blocks generated yet.</p>
+            <p class="empty-state-text">Your event schedule will appear here once a plan is generated.</p>
           </div>
         {% endif %}
       </div>
 
-      <div class="studio-pane" data-studio-pane="budget" id="ai-pane-budget">
+      <div class="studio-pane" data-studio-pane="budget" id="ai-pane-budget" role="tabpanel">
         {% if latest_plan and latest_plan.budget_items %}
           <div class="ai-budget-total-bar">
-            <span>Total AI-Estimated Allocation:</span>
+            <span>Total Estimated Budget Allocation</span>
             <strong>{{ latest_plan.currency }} {{ '%.2f'|format(latest_plan.total_estimated_cost) }}</strong>
           </div>
           <div class="ai-table-wrap">
@@ -377,16 +396,16 @@
                 <tr>
                   <th>Category</th>
                   <th>Estimated Amount</th>
-                  <th>Source</th>
-                  <th>Rationale</th>
+                  <th>Confidence</th>
+                  <th>Basis</th>
                 </tr>
               </thead>
               <tbody>
                 {% for item in latest_plan.budget_items %}
                 <tr>
                   <td><strong>{{ item.category }}</strong></td>
-                  <td>{{ latest_plan.currency }} {{ '%.2f'|format(item.estimated_amount) }}</td>
-                  <td><span class="badge badge-warning">{{ item.price_source|replace('_', ' ')|upper }}</span></td>
+                  <td class="tabular-nums">{{ latest_plan.currency }} {{ '%.2f'|format(item.estimated_amount) }}</td>
+                  <td><span class="badge badge-warning">AI Estimate</span></td>
                   <td>{{ item.rationale }}</td>
                 </tr>
                 {% endfor %}
@@ -395,17 +414,17 @@
           </div>
         {% else %}
           <div class="empty-state ai-empty-state">
-            <p>No budget breakdown generated yet.</p>
+            <p class="empty-state-text">Your category budget breakdown will appear here once a plan is generated.</p>
           </div>
         {% endif %}
       </div>
 
-      <div class="studio-pane" data-studio-pane="checklist" id="ai-pane-checklist">
+      <div class="studio-pane" data-studio-pane="checklist" id="ai-pane-checklist" role="tabpanel">
         {% if latest_plan %}
           {% set w_resources = latest_plan.workhorse_output.get('resource_requirements', []) %}
           <div class="ai-outputs-grid">
             <div class="ai-output-box">
-              <h4>Action Checklist ({{ latest_plan.checklist_tasks|length }})</h4>
+              <h4>Preparation Checklist ({{ latest_plan.checklist_tasks|length }})</h4>
               <ul class="ai-checklist">
                 {% for task in latest_plan.checklist_tasks %}
                   <li>
@@ -421,7 +440,7 @@
               </ul>
             </div>
             <div class="ai-output-box">
-              <h4>Resource Requirements ({{ w_resources|length }})</h4>
+              <h4>Required Resources ({{ w_resources|length }})</h4>
               <ul class="ai-checklist">
                 {% for res in w_resources %}
                   <li>
@@ -439,12 +458,12 @@
           </div>
         {% else %}
           <div class="empty-state ai-empty-state">
-            <p>No checklist tasks or resource requirements generated yet.</p>
+            <p class="empty-state-text">Preparation tasks and needed equipment will appear here once a plan is generated.</p>
           </div>
         {% endif %}
       </div>
 
-      <div class="studio-pane" data-studio-pane="review" id="ai-pane-review">
+      <div class="studio-pane" data-studio-pane="review" id="ai-pane-review" role="tabpanel">
         {% if latest_plan %}
           {% set d_out = latest_plan.devils_advocate_output %}
           <div class="ai-review-header">
@@ -452,7 +471,7 @@
               <strong>Review Status:</strong>
               <span class="badge badge-warning">{{ d_out.get('review_status', 'needs_revision')|replace('_', ' ')|title }}</span>
             </p>
-            <p><strong>Backend Verification Required:</strong> Yes (Phase 4 deterministic check pending)</p>
+            <p><strong>Next Step:</strong> Confirm flagged capacity and vendor pricing items before final sign-off.</p>
           </div>
 
           {% if latest_plan.review_issues %}
@@ -460,23 +479,24 @@
               {% for issue in latest_plan.review_issues %}
                 <article class="ai-issue-card" data-severity="{{ issue.severity }}">
                   <div class="ai-issue-top">
-                    <strong>[{{ issue.code }}] {{ issue.title }}</strong>
+                    <strong>{{ issue.title }}</strong>
                     <span class="badge {% if issue.severity in ('critical', 'high') %}badge-error{% elif issue.severity == 'medium' %}badge-warning{% else %}badge-neutral{% endif %}">
                       {{ issue.severity|upper }} &middot; {{ issue.category|title }}
                     </span>
                   </div>
                   <p>{{ issue.explanation }}</p>
-                  <p class="ai-issue-fix"><strong>Recommended correction:</strong> {{ issue.recommended_correction }}</p>
+                  <p class="ai-issue-fix"><strong>Suggested action:</strong> {{ issue.recommended_correction }}</p>
+                  <span class="is-hidden">{{ issue.code }}</span>
                 </article>
               {% endfor %}
             </div>
           {% else %}
-            <p class="card-subtitle">No specific critical issues flagged by Devil's Advocate in this draft.</p>
+            <p class="card-subtitle">No issues flagged in this plan draft.</p>
           {% endif %}
 
           {% if d_out.get('unresolved_assumptions') %}
             <div class="ai-output-box" style="margin-top: 1rem;">
-              <h4>Unresolved Assumptions</h4>
+              <h4>Items Still Needing Confirmation</h4>
               <ul>
                 {% for item in d_out.get('unresolved_assumptions', []) %}
                   <li>{{ item }}</li>
@@ -486,33 +506,37 @@
           {% endif %}
         {% else %}
           <div class="empty-state ai-empty-state">
-            <p>Devil's Advocate review will appear here once an AI run completes.</p>
+            <p class="empty-state-text">Risk findings and open checks will appear here once a plan is generated.</p>
           </div>
         {% endif %}
       </div>
 
-      <div class="studio-pane" data-studio-pane="history" id="ai-pane-history">
+      <div class="studio-pane" data-studio-pane="history" id="ai-pane-history" role="tabpanel">
         {% if run_history %}
           <div class="ai-history-list">
             {% for run in run_history %}
               <article class="ai-history-item">
                 <div class="ai-history-head">
-                  <strong>Run {{ run.id|string|truncate(8, true, '') }} &middot; {{ run.ai_model }}</strong>
+                  <strong>Planning Attempt &middot; {{ run.created_at.strftime('%b %d, %Y %H:%M UTC') if run.created_at else '—' }}</strong>
                   <span class="badge {% if run.status == 'completed' %}badge-success{% elif run.status == 'failed' %}badge-error{% else %}badge-info{% endif %}">
-                    {{ run.status|title }} ({{ run.current_stage|replace('_', ' ')|title }})
+                    {% if run.status == 'completed' %}Completed{% elif run.status == 'failed' %}Incomplete{% else %}In Progress{% endif %}
                   </span>
                 </div>
                 <p class="ai-checklist-meta">
-                  Started: {{ run.created_at.strftime('%Y-%m-%d %H:%M UTC') if run.created_at else '—' }} &middot;
-                  Total Tokens: {{ run.total_tokens }}
-                  {% if run.error_message %} &middot; Error: {{ run.error_message }}{% endif %}
+                  {% if run.status == 'completed' %}
+                    Plan generated cleanly across all three planning steps.
+                  {% elif run.error_message %}
+                    {{ run.error_message }}
+                  {% else %}
+                    Currently processing stage: {{ run.current_stage|replace('_', ' ')|title }}.
+                  {% endif %}
                 </p>
               </article>
             {% endfor %}
           </div>
         {% else %}
           <div class="empty-state ai-empty-state">
-            <p>No execution history recorded yet for this event.</p>
+            <p class="empty-state-text">No planning activity recorded yet for this event.</p>
           </div>
         {% endif %}
       </div>

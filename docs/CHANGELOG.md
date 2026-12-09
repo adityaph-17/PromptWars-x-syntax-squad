@@ -12,6 +12,20 @@ All notable documentation, architecture, database, and implementation changes to
 
 ---
 
+## [0.5.4] - 2026-12-09 (Final Frontend Polish & Technical Jargon Removal)
+
+### Added
+- **Complete Page & Component CSS Styles (`app/static/css/main.css`):** Added styling for `.error-card`, `.error-code`, `.error-actions`, `.roadmap-list`, `.roadmap-item`, `.faq-list`, `.faq-item`, `.faq-question`, `.faq-answer`, `.legal-meta`, `.legal-section`, and `.royal-divider`, plus mobile layout rules.
+- **Form & Tab UX Polish (`app/templates/components/_macros.html`, `app/templates/events/form.html`, `app/static/js/main.js`):** Added `attrs` pass-through on `form_field`, currency `<datalist id="common-currencies">` suggestions and numeric bounds (`step`/`min`) on event creation/editing forms, `pageshow` button/spinner reset on browser history navigation, ArrowLeft/ArrowRight keyboard switching on studio tabs, and double-submit protection on confirmation modals.
+
+### Modified
+- **User-Friendly Frontend Copy (`app/templates/components/_footer.html`, `app/templates/home/index.html`, `app/templates/events/detail.html`, `app/templates/pages/roadmap.html`, `app/templates/pages/faq.html`, `app/templates/pages/security.html`, `app/static/js/main.js`):**
+  - Removed GitHub links, `.env` / `GROQ_API_KEY_*` configuration variable names, provider names (`Groq`), key slots (`Key Slot 1..3`), internal run UUIDs, model strings, raw token/millisecond counters, and internal phase labels from user-facing UI templates and JavaScript notifications.
+  - Updated `roadmap.html` and `faq.html` statuses honestly and added plain-English progress, error, and empty states.
+  - Updated `tests/test_ai_phase3.py` UI assertions to verify `"Key Slot"`, `"GROQ_API_KEY"`, and model strings are hidden from rendered HTML.
+
+---
+
 ## [0.5.3] - 2026-12-09 (Workhorse Output Reliability, Token Limits & Planning Checks)
 
 ### Fixed

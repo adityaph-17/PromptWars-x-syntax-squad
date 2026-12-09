@@ -584,13 +584,18 @@ def test_full_orchestration_api_and_versioning(app, client, csrf_client, monkeyp
     assert v1_detail.status_code == 200
     assert v1_detail.get_json()["data"]["plan"]["is_current"] is False
 
-    # Verify UI event detail page renders the AI Studio and latest plan.
+    # Verify UI event detail page renders the Planning Studio cleanly without technical leaks.
     detail_html = client.get(f"/events/{event_id}").get_data(as_text=True)
     assert "Agent Trio Collaboration Studio" in detail_html
-    assert "Agent Trio 1 — Mastermind" in detail_html
+    assert "Mastermind" in detail_html
+    assert "Workhorse" in detail_html
+    assert "Devil&#39;s Advocate" in detail_html or "Devil's Advocate" in detail_html
     assert "Annual Tech Forum" in detail_html
     assert "SCHED_SETUP_BUFFER" in detail_html
     assert "AI Estimate" in detail_html
+    assert "Key Slot" not in detail_html
+    assert "GROQ_API_KEY" not in detail_html
+    assert "openai/gpt-oss-120b" not in detail_html
     assert 'meta name="csrf-token"' in detail_html
 
 

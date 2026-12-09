@@ -64,6 +64,18 @@
   }
 
   function initLoadingForms() {
+    function resetDisabledButtons() {
+      document.querySelectorAll("form[data-loading-form] [type='submit']").forEach(function (btn) {
+        btn.disabled = false;
+        var spinner = btn.querySelector("[data-btn-spinner]");
+        if (spinner) {
+          spinner.classList.add("is-hidden");
+        }
+      });
+    }
+
+    window.addEventListener("pageshow", resetDisabledButtons);
+
     document.querySelectorAll("form[data-loading-form]").forEach(function (form) {
       form.addEventListener("submit", function () {
         var submitBtn = form.querySelector("[type='submit']");
@@ -117,6 +129,8 @@
       if (pendingForm) {
         var formToSubmit = pendingForm;
         pendingForm = null;
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = "Working...";
         formToSubmit.submit();
       }
     });
@@ -195,24 +209,38 @@
   }
 
   function initStudioTabs() {
-    var tabButtons = document.querySelectorAll("[data-studio-tab]");
+    var tabButtons = Array.prototype.slice.call(document.querySelectorAll("[data-studio-tab]"));
     var panes = document.querySelectorAll("[data-studio-pane]");
     if (!tabButtons.length || !panes.length) return;
 
-    tabButtons.forEach(function (btn) {
+    function activateTab(btn) {
+      var target = btn.getAttribute("data-studio-tab");
+      tabButtons.forEach(function (b) {
+        var active = b === btn;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      panes.forEach(function (pane) {
+        pane.classList.toggle(
+          "is-active",
+          pane.getAttribute("data-studio-pane") === target
+        );
+      });
+    }
+
+    tabButtons.forEach(function (btn, idx) {
       btn.addEventListener("click", function () {
-        var target = btn.getAttribute("data-studio-tab");
-        tabButtons.forEach(function (b) {
-          var active = b === btn;
-          b.classList.toggle("is-active", active);
-          b.setAttribute("aria-selected", active ? "true" : "false");
-        });
-        panes.forEach(function (pane) {
-          pane.classList.toggle(
-            "is-active",
-            pane.getAttribute("data-studio-pane") === target
-          );
-        });
+        activateTab(btn);
+      });
+      btn.addEventListener("keydown", function (event) {
+        var nextIdx = null;
+        if (event.key === "ArrowRight") nextIdx = (idx + 1) % tabButtons.length;
+        if (event.key === "ArrowLeft") nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+        if (nextIdx !== null) {
+          event.preventDefault();
+          activateTab(tabButtons[nextIdx]);
+          tabButtons[nextIdx].focus();
+        }
       });
     });
   }
@@ -232,10 +260,10 @@
     var runsUrl = root.getAttribute("data-runs-url");
     var plansUrl = root.getAttribute("data-plans-url");
 
-    var roleSlots = {
-      mastermind: "Key Slot 1",
-      workhorse: "Key Slot 2",
-      devils_advocate: "Key Slot 3"
+    var roleStepMeta = {
+      mastermind: { step: "Step 1", idle: "Maps priorities and milestones" },
+      workhorse: { step: "Step 2", idle: "Builds schedule, estimates, and tasks" },
+      devils_advocate: { step: "Step 3", idle: "Checks timing gaps and risks" }
     };
 
     function getCsrfToken() {
@@ -289,34 +317,33 @@
       });
       ["mastermind", "workhorse", "devils_advocate"].forEach(function (role) {
         var log = logsByRole[role];
+        var stepInfo = roleStepMeta[role] || { step: "Step", idle: "" };
         if (!log) {
           setAgentBadge(
             role,
-            run.status === "failed" ? "Skipped" : "Idle",
+            run.status === "failed" ? "Skipped" : "Ready",
             "badge-neutral",
-            roleSlots[role] + " · Did not execute"
+            run.status === "failed" ? stepInfo.step + " · Skipped after earlier issue" : stepInfo.step + " · " + stepInfo.idle
           );
           return;
         }
         var ok = log.status === "success";
-        var niceStatus = String(log.status || "").replace(/_/g, " ");
-        niceStatus = niceStatus.charAt(0).toUpperCase() + niceStatus.slice(1);
+        var durationText = log.latency_ms ? " in " + (log.latency_ms / 1000).toFixed(1) + "s" : "";
         setAgentBadge(
           role,
-          niceStatus,
+          ok ? "Completed" : "Needs Attention",
           ok ? "badge-success" : "badge-error",
-          roleSlots[role] + " · " + (log.total_tokens || 0) + " tokens · " + (log.latency_ms || 0) + " ms"
+          ok ? stepInfo.step + " completed" + durationText : stepInfo.step + " did not complete"
         );
       });
       if (stageSummaryEl) {
-        stageSummaryEl.textContent =
-          (run.status || "").toUpperCase() +
-          " (" +
-          String(run.current_stage || "").replace(/_/g, " ") +
-          ") · Model: " +
-          (run.ai_model || "—") +
-          " · Total Tokens: " +
-          (run.total_tokens || 0);
+        if (run.status === "completed") {
+          stageSummaryEl.textContent = "Your updated event plan is ready below.";
+        } else if (run.status === "failed") {
+          stageSummaryEl.textContent = "Plan generation paused early. Review the notice above and retry when ready.";
+        } else {
+          stageSummaryEl.textContent = "Preparing your tailored event plan...";
+        }
       }
     }
 
@@ -336,9 +363,9 @@
         var d = plan.devils_advocate_output || {};
 
         var mBox = createEl("div", "ai-output-box");
-        mBox.appendChild(createEl("h4", "", "1. Mastermind Strategy"));
+        mBox.appendChild(createEl("h4", "", "1. Strategy Overview"));
         mBox.appendChild(createEl("p", "", m.event_analysis || ""));
-        mBox.appendChild(createEl("p", "", "Strategy: " + (m.planning_strategy || "")));
+        mBox.appendChild(createEl("p", "", "Approach: " + (m.planning_strategy || "")));
         if (Array.isArray(m.assumptions) && m.assumptions.length) {
           mBox.appendChild(createEl("h5", "", "Key Assumptions"));
           var mList = document.createElement("ul");
@@ -347,14 +374,14 @@
         }
 
         var wBox = createEl("div", "ai-output-box");
-        wBox.appendChild(createEl("h4", "", "2. Workhorse Draft Summary"));
+        wBox.appendChild(createEl("h4", "", "2. Plan Summary"));
         wBox.appendChild(createEl("p", "", w.plan_summary || ""));
         var costP = createEl("p", "", "Estimated Total: " + (plan.currency || "USD") + " " + (plan.total_estimated_cost || "0.00") + " ");
         costP.appendChild(createEl("span", "badge badge-warning", "AI Estimate"));
         wBox.appendChild(costP);
 
         var dBox = createEl("div", "ai-output-box");
-        dBox.appendChild(createEl("h4", "", "3. Devil's Advocate Assessment"));
+        dBox.appendChild(createEl("h4", "", "3. Feasibility Review"));
         dBox.appendChild(createEl("p", "", d.overall_assessment || ""));
         var statusP = createEl("p", "", "Review Status: ");
         statusP.appendChild(createEl("span", "badge badge-warning", String(d.review_status || "needs_revision").replace(/_/g, " ")));
@@ -489,7 +516,7 @@
         var pStatus = createEl("p", "", "Review Status: ");
         pStatus.appendChild(createEl("span", "badge badge-warning", String(rev.review_status || "needs_revision").replace(/_/g, " ")));
         hdr.appendChild(pStatus);
-        hdr.appendChild(createEl("p", "", "Backend Verification Required: Yes (Phase 4 deterministic check pending)"));
+        hdr.appendChild(createEl("p", "", "Next Step: Confirm flagged capacity and vendor pricing items before final sign-off."));
         reviewPane.appendChild(hdr);
 
         var issues = plan.review_issues || [];
@@ -499,19 +526,26 @@
             var card = createEl("article", "ai-issue-card");
             card.setAttribute("data-severity", issue.severity || "medium");
             var top = createEl("div", "ai-issue-top");
-            top.appendChild(createEl("strong", "", "[" + issue.code + "] " + issue.title));
+            top.appendChild(createEl("strong", "", issue.title));
             var sevClass = (issue.severity === "critical" || issue.severity === "high") ? "badge-error" : (issue.severity === "medium" ? "badge-warning" : "badge-neutral");
             top.appendChild(createEl("span", "badge " + sevClass, String(issue.severity || "").toUpperCase() + " · " + issue.category));
             card.appendChild(top);
             card.appendChild(createEl("p", "", issue.explanation));
-            card.appendChild(createEl("p", "ai-issue-fix", "Recommended correction: " + issue.recommended_correction));
+            card.appendChild(createEl("p", "ai-issue-fix", "Suggested action: " + issue.recommended_correction));
             issueList.appendChild(card);
           });
           reviewPane.appendChild(issueList);
         } else {
-          reviewPane.appendChild(createEl("p", "card-subtitle", "No specific critical issues flagged by Devil's Advocate in this draft."));
+          reviewPane.appendChild(createEl("p", "card-subtitle", "No issues flagged in this plan draft."));
         }
       }
+
+      var schedTab = document.querySelector('[data-studio-tab="schedule"]');
+      var budgetTab = document.querySelector('[data-studio-tab="budget"]');
+      var reviewTab = document.querySelector('[data-studio-tab="review"]');
+      if (schedTab) schedTab.textContent = "Schedule (" + (plan.schedule_items || []).length + ")";
+      if (budgetTab) budgetTab.textContent = "Budget Estimates (" + (plan.budget_items || []).length + ")";
+      if (reviewTab) reviewTab.textContent = "Review & Risks (" + (plan.review_issues || []).length + ")";
     }
 
     function refreshHistory() {
@@ -533,11 +567,16 @@
           runs.forEach(function (run) {
             var item = createEl("article", "ai-history-item");
             var head = createEl("div", "ai-history-head");
-            head.appendChild(createEl("strong", "", "Run " + String(run.id).slice(0, 8) + " · " + run.ai_model));
+            var whenText = run.created_at ? new Date(run.created_at).toLocaleString() : "Recent";
+            head.appendChild(createEl("strong", "", "Planning Attempt · " + whenText));
             var bClass = run.status === "completed" ? "badge-success" : (run.status === "failed" ? "badge-error" : "badge-info");
-            head.appendChild(createEl("span", "badge " + bClass, run.status + " (" + String(run.current_stage).replace(/_/g, " ") + ")"));
+            var statusLabel = run.status === "completed" ? "Completed" : (run.status === "failed" ? "Incomplete" : "In Progress");
+            head.appendChild(createEl("span", "badge " + bClass, statusLabel));
             item.appendChild(head);
-            item.appendChild(createEl("p", "ai-checklist-meta", "Total Tokens: " + (run.total_tokens || 0) + (run.error_message ? " · Error: " + run.error_message : "")));
+            var msg = run.status === "completed"
+              ? "Plan generated cleanly across all three planning steps."
+              : (run.error_message || "Plan generation stopped early.");
+            item.appendChild(createEl("p", "ai-checklist-meta", msg));
             list.appendChild(item);
           });
           historyPane.appendChild(list);
@@ -562,7 +601,7 @@
             var opt = document.createElement("option");
             opt.value = p.id;
             opt.setAttribute("data-plan-url", plansUrl + "/" + p.id);
-            opt.textContent = "v" + p.version_number + " — " + String(p.status).replace(/_/g, " ");
+            opt.textContent = "Version " + p.version_number + " — " + String(p.status).replace(/_/g, " ");
             if (p.id === selectedPlanId) opt.selected = true;
             versionSelect.appendChild(opt);
           });
@@ -575,13 +614,13 @@
 
       triggerBtn.disabled = true;
       if (spinner) spinner.classList.remove("is-hidden");
-      if (labelEl) labelEl.textContent = "Running Mastermind -> Workhorse -> Devil's Advocate...";
+      if (labelEl) labelEl.textContent = "Generating Your Event Plan...";
       showFeedback("", false);
 
-      setAgentBadge("mastermind", "Running", "badge-info", "Key Slot 1 · Analyzing event...");
-      setAgentBadge("workhorse", "Queued", "badge-neutral", "Key Slot 2 · Waiting for strategy");
-      setAgentBadge("devils_advocate", "Queued", "badge-neutral", "Key Slot 3 · Waiting for plan");
-      if (stageSummaryEl) stageSummaryEl.textContent = "Executing three-agent workflow via Groq...";
+      setAgentBadge("mastermind", "In Progress", "badge-info", "Step 1 · Mapping event strategy...");
+      setAgentBadge("workhorse", "Waiting", "badge-neutral", "Step 2 · Ready to build plan");
+      setAgentBadge("devils_advocate", "Waiting", "badge-neutral", "Step 3 · Ready to review risks");
+      if (stageSummaryEl) stageSummaryEl.textContent = "Crafting your event strategy, schedule, budget, and risk review...";
 
       fetch(runUrl, {
         method: "POST",
@@ -608,20 +647,20 @@
               refreshVersionOptions(plan.id);
               showFeedback("Agent Trio completed Draft Plan v" + plan.version_number + ". Please review Devil's Advocate findings below.", false);
             }
-            if (labelEl) labelEl.textContent = "Re-run Agent Trio Plan";
+            if (labelEl) labelEl.textContent = "Refresh Event Plan";
           } else {
             var errObj = (res.body && res.body.error) || {};
             if (errObj.details && errObj.details.run) {
               updateAgentCardsFromRun(errObj.details.run);
             }
             refreshHistory();
-            showFeedback(errObj.message || "AI workflow failed. You can retry after checking configuration or server logs.", true);
-            if (labelEl) labelEl.textContent = "Retry Agent Trio Plan";
+            showFeedback(errObj.message || "We couldn't finish creating your plan right now. Please try again in a moment.", true);
+            if (labelEl) labelEl.textContent = "Try Again";
           }
         })
         .catch(function () {
-          showFeedback("Network error communicating with Agent Trio server. Please try again.", true);
-          if (labelEl) labelEl.textContent = "Retry Agent Trio Plan";
+          showFeedback("Unable to reach the planning service. Please check your connection and try again.", true);
+          if (labelEl) labelEl.textContent = "Try Again";
         })
         .finally(function () {
           triggerBtn.disabled = false;

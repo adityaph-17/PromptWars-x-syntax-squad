@@ -130,7 +130,8 @@
             required=false,
             error=form_errors.get('duration_minutes'),
             placeholder='180',
-            help_text='Used if end time is blank (15 to 43,200 minutes).'
+            help_text='Used if end time is blank (15 to 43,200 minutes).',
+            attrs='min="15" max="43200"'
           ) }}
 
           {{ form_field(
@@ -140,7 +141,8 @@
             type='number',
             required=true,
             error=form_errors.get('guest_count'),
-            placeholder='120'
+            placeholder='120',
+            attrs='min="1"'
           ) }}
         </div>
 
@@ -153,7 +155,8 @@
             required=true,
             error=form_errors.get('budget_total'),
             placeholder='5000.00',
-            help_text='Enter a positive amount (2 decimal places).'
+            help_text='Enter a positive amount (2 decimal places).',
+            attrs='step="0.01" min="0.01"'
           ) }}
 
           {{ form_field(
@@ -164,9 +167,20 @@
             required=true,
             error=form_errors.get('currency'),
             placeholder='USD',
-            help_text='3-letter ISO currency code (e.g., USD, EUR, INR).'
+            help_text='3-letter currency code (e.g., USD, EUR, INR).',
+            attrs='list="common-currencies" maxlength="3"'
           ) }}
         </div>
+        <datalist id="common-currencies">
+          <option value="USD">US Dollar (USD)</option>
+          <option value="EUR">Euro (EUR)</option>
+          <option value="GBP">British Pound (GBP)</option>
+          <option value="INR">Indian Rupee (INR)</option>
+          <option value="CAD">Canadian Dollar (CAD)</option>
+          <option value="AUD">Australian Dollar (AUD)</option>
+          <option value="SGD">Singapore Dollar (SGD)</option>
+          <option value="AED">UAE Dirham (AED)</option>
+        </datalist>
 
         {{ textarea_field(
           'description',
