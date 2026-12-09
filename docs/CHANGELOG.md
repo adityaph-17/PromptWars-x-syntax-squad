@@ -1,0 +1,93 @@
+# Changelog — Agent Trio (PromptWars-x-syntax-squad)
+
+All notable documentation, architecture, database, and implementation changes to this project will be documented in this file.
+
+> **Policy:** Only completed and verified changes (documentation milestones or tested implementation work) are recorded under released/milestone entries. Planned features are never listed as implemented.
+
+---
+
+## [Unreleased]
+
+- *Phase 2+ features (Event Management, AI Three-Agent Workflow, Rule Validation, Team RBAC) remain planned and unimplemented.*
+
+---
+
+## [0.2.0] - 2026-12-09 (Phase 1 — Foundation & Core Architecture)
+
+### Added
+- **Project Foundation & Configuration:**
+  - Initialized modular Flask application factory (`app/__init__.py`, `wsgi.py`), environment-based configuration with fail-fast validation (`app/config.py`), extension registry (`app/extensions.py`), and structured JSON logging with automatic credential redaction (`app/logging_config.py`).
+  - Added `.env.example` (placeholders only), `.gitignore` (excluding `.env`, `.venv/`, caches, logs), `requirements.txt`, `pyproject.toml`, and `README.md` with setup, database, migration, security, and testing instructions.
+- **Database & Migrations:**
+  - Configured PostgreSQL + SQLAlchemy + Flask-Migrate (`migrations/versions/152666695aa9_create_users_table.py`).
+  - Implemented `User` ORM model (`app/models/user.py`) with `UUID` primary key, lowercase unique email index (`ix_users_lower_email`), `TIMESTAMPTZ` timestamps, and `to_safe_dict()`.
+- **Authentication, Security & APIs:**
+  - Implemented Argon2id password hashing, constant-cost dummy timing verification, and password policy validation (`app/security/passwords.py`).
+  - Implemented thread-safe sliding-window login rate limiter (`app/security/rate_limit.py`), session rotation, open-redirect protection, and `login_required`/`anonymous_only` guards (`app/security/decorators.py`).
+  - Added Pydantic validation schemas (`app/schemas/auth.py`), auth & health services (`app/services/auth_service.py`, `app/services/health_service.py`), HTML routes (`app/routes/web.py`), and REST JSON API `/api/v1/*` (`app/routes/api_v1.py`: `/health`, `/auth/csrf`, `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/me`, `/auth/change-password`).
+  - Implemented centralized HTML and JSON error handlers (`app/errors.py`) for `400`/`CSRFError`, `403`, `404`, `429`, `500`, and `503`.
+- **Reusable UI Design System & Phase 1 Screens:**
+  - Built shared CSS design system (`app/static/css/main.css`), accessible Vanilla JS interactions (`app/static/js/main.js`), `base.html`, shared header/footer/modal includes, and reusable Jinja macros (`app/templates/components/_macros.html`) including accessible password visibility toggles.
+  - Added Phase 1 screens: Login (`auth/login.html`), Registration (`auth/register.html`), Dashboard placeholder (`dashboard/index.html`), Profile & Settings (`profile/settings.html`), and Error pages (`errors/403.html`, `errors/404.html`, `errors/500.html`).
+- **Automated Testing:**
+  - Added isolated PostgreSQL Pytest suite (`tests/conftest.py`, `tests/test_app_startup.py`, `tests/test_auth_security.py`, `tests/test_protected_routes.py`, `tests/test_validation_csrf.py`, `tests/test_error_handlers.py`, `tests/test_ui_components.py`) with 22 passing tests.
+
+### Modified
+- Updated `docs/TASK_TRACKER.md` to mark verified Phase 1 tasks (`P1-01`, `P1-02`, `P1-03`, `P1-04`) as `Completed` and track remote GitHub setup (`P1-01b`) as `Pending`.
+
+### Fixed
+- *None.*
+
+### Database Changes
+- Created `users` table (`152666695aa9`) in PostgreSQL with `UUID` primary key, `ix_users_lower_email` unique index, `is_active`, and `TIMESTAMPTZ` audit columns.
+
+### Removed
+- *None.*
+
+---
+
+## [0.1.0] - 2026-12-09 (Planning Milestone)
+
+### Added
+- Completed comprehensive planning documentation in `docs/PROJECT_PLAN.md`:
+  - Defined problem statement, objectives, and the three-agent planning workflow (`Mastermind → Workhorse → Rule-Based Validation → Devil's Advocate → Correction Loop (max 3 attempts) → Final Validation → Saved Plan → Dashboard`).
+  - Documented confirmed technology baseline and explicitly tagged open decisions (`DEC-01` through `DEC-05`: AI provider, AI model, cloud provider, async execution mechanism, default currency).
+  - Separated MVP features (`F-01`..`F-08`) from Post-MVP Priority 1 (`PM-01`..`PM-05`) and Priority 2 (`PM-06`..`PM-11`).
+  - Documented proposed layered architecture, REST API endpoints (`/api/v1`), security design, and AI adapter/Pydantic contract specifications.
+  - Added proposed PostgreSQL schema (11 tables with `NUMERIC`, `TIMESTAMPTZ`, `JSONB`, mutual-exclusivity ownership constraint, RBAC, and versioning) and Mermaid ER diagram (labeled proposed, not implemented).
+  - Documented placeholder `.env.example` specification, UI/UX requirements across 11 screens, comprehensive edge-case/error-handling matrix (7 categories), testing strategy with mocked-AI test matrix, team role mappings (3–5 members), and Phases 0–8 roadmap.
+- Expanded `docs/TASK_TRACKER.md` with actionable tasks across Phases 0–8 (`P0-01`..`P8-05`), including priorities, assigned roles, dependencies, `Pending`/`Completed` statuses, and acceptance criteria.
+
+### Modified
+- Updated `docs/PROJECT_PLAN.md` and `docs/TASK_TRACKER.md` from initial empty-workspace placeholders to the full Agent Trio planning blueprint.
+
+### Fixed
+- *None.*
+
+### Database Changes
+- *None implemented (schema in `docs/PROJECT_PLAN.md` is proposed only).*
+
+### Removed
+- *None.*
+
+---
+
+## [0.0.0] - 2026-12-09
+
+### Added
+- Initialized `docs/` directory and core lifecycle documentation files based on verified workspace inspection (empty workspace):
+  - `docs/PROJECT_PLAN.md`
+  - `docs/TASK_TRACKER.md`
+  - `docs/CHANGELOG.md`
+
+### Modified
+- *None.*
+
+### Fixed
+- *None.*
+
+### Database Changes
+- *None.*
+
+### Removed
+- *None.*

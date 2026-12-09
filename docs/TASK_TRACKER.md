@@ -1,0 +1,141 @@
+# Task Tracker — Agent Trio (PromptWars-x-syntax-squad)
+
+> **Last Updated:** 2026-12-09
+> **Current Phase:** Phase 1 Complete (Foundation & Auth Verified) — Ready for Phase 2 upon approval
+> **Rule:** Never mark a task as `Completed` without verifying actual files, behaviour, or test results in the workspace. Initial status for all unimplemented tasks is `Pending`.
+
+---
+
+## Status Legend
+- `Pending` — Not started yet
+- `In Progress` — Currently being worked on
+- `Blocked` — Waiting on external decision, dependency, or blocker
+- `Completed` — Implemented and verified in workspace
+
+---
+
+## Summary by Phase
+
+| Phase | Scope | Status Overview |
+|---|---|---|
+| **Phase 0** | Documentation, Requirements & Open Decisions | Blueprint complete (`P0-01`); stakeholder decisions `DEC-01`..`DEC-05` pending |
+| **Phase 1** | Foundation, GitHub, Flask, PostgreSQL, Migrations & Auth | **Completed** (local Git, Flask factory, PostgreSQL `users`, Auth, Reusable UI, 22 Pytest tests passing; remote GitHub branch protection pending remote setup) |
+| **Phase 2** | Event Management & REST APIs | Pending |
+| **Phase 3** | AI Integration & Three-Agent Workflow | Pending |
+| **Phase 4** | Rule-Based Validation & Correction System | Pending |
+| **Phase 5** | Frontend & Dashboard | Pending |
+| **Phase 6** | Team Collaboration & Permissions | Pending |
+| **Phase 7** | Advanced Features (Post-MVP Priority 1 & 2) | Pending |
+| **Phase 8** | Testing, Security & Cloud Deployment | Pending |
+
+---
+
+## Phase 0 — Documentation and Requirements
+
+| ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
+|---|---|---|---|---|---|---|---|
+| **DOC-001** | Inspect workspace and initialize `docs/PROJECT_PLAN.md`, `docs/TASK_TRACKER.md`, and `docs/CHANGELOG.md` | High | Phase 0 | Documentation Manager | None | **Completed** | Verified empty workspace and created all three documentation files on 2026-12-09 |
+| **P0-01** | Prepare complete Agent Trio architectural blueprint, proposed PostgreSQL schema, Mermaid ER diagram, AI architecture, edge-case matrix, UI/UX specs, and phase roadmap in `docs/PROJECT_PLAN.md` | Critical | Phase 0 | Architect / Documentation Manager | DOC-001 | **Completed** | All sections from project specification documented, Confirmed/Proposed/TBD clearly tagged, and cross-checked across all three `docs/` files on 2026-12-09 |
+| **P0-02** | Finalize AI provider and initial AI model selection (`DEC-01`, `DEC-02`) | Critical | Phase 0 | Architect / AI Engineer | P0-01 | **Pending** | Chosen provider/model recorded in `PROJECT_PLAN.md` with confirmed JSON output and pricing/quota parameters |
+| **P0-03** | Finalize cloud hosting provider and managed PostgreSQL target (`DEC-03`) | High | Phase 0 | QA / Deployment Engineer | P0-01 | **Pending** | Cloud platform and PostgreSQL service documented in `PROJECT_PLAN.md` |
+| **P0-04** | Decide MVP async execution model (`DEC-04`: synchronous vs. Redis worker) and default currency (`DEC-05`) | Medium | Phase 0 | Architect / Backend Engineer | P0-01 | **Pending** | Execution strategy and default ISO currency code confirmed in `PROJECT_PLAN.md` |
+
+---
+
+## Phase 1 — Project Foundation, GitHub, Flask, PostgreSQL, Migrations & Authentication
+
+| ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
+|---|---|---|---|---|---|---|---|
+| **P1-01** | Initialize local Git repository, `.gitignore` (excluding `.env`), `README.md`, and modular repo folder structure | Critical | Phase 1 | Backend / Deployment Engineer | P0-01 | **Completed** | Verified `git status`, `.gitignore`, `README.md`, and modular `app/` layout on 2026-12-09 |
+| **P1-01b** | Configure GitHub remote repository and branch protection rules on `main` | High | Phase 1 | Deployment Engineer | P1-01 | **Pending** | Remote GitHub repository linked and `main` branch protection enabled (requires remote repo URL/credentials) |
+| **P1-02** | Create `.env.example`, `requirements.txt`, `pyproject.toml`, and Flask application factory (`Config`, structured logging, `/api/v1/health`) | Critical | Phase 1 | Backend Engineer | P1-01 | **Completed** | Verified startup validation, `/api/v1/health`, and log redaction via `tests/test_app_startup.py` (7 passed) |
+| **P1-03** | Configure PostgreSQL, SQLAlchemy, and Flask-Migrate (Alembic); implement `users` table migration | Critical | Phase 1 | Database Engineer | P1-02 | **Completed** | Verified `flask db upgrade` and `psql \d users` (`uuid` PK, `ix_users_lower_email`, `TIMESTAMPTZ`) |
+| **P1-04** | Implement registration, login, logout, session security, Argon2id hashing, CSRF, rate limiting, profile/settings, error pages, and reusable UI components | Critical | Phase 1 | Backend + Frontend Engineer | P1-03 | **Completed** | Verified via `pytest` (22/22 tests passing across auth, CSRF, rate limit, error pages, and HTML/static UI). Note: Live Chrome visual check not run (`chrome_devtools` MCP unavailable) |
+
+---
+
+## Phase 2 — Event Management and REST APIs
+
+| ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
+|---|---|---|---|---|---|---|---|
+| **P2-01** | Implement `events` SQLAlchemy model & migration with `NUMERIC(12, 2)`, `TIMESTAMPTZ`, `JSONB`, and ownership exclusivity `CHECK` | Critical | Phase 2 | Database Engineer | P1-03 | **Pending** | Migration succeeds; DB rejects events with both or neither `owner_user_id` and `organization_id` (`TC-EV-01`) |
+| **P2-02** | Implement Pydantic schemas and `/api/v1/events` CRUD endpoints with personal ownership & input validation | Critical | Phase 2 | Backend Engineer | P1-04, P2-01 | **Pending** | CRUD endpoints enforce ownership, reject past dates/non-positive budgets/guests (`TC-IN-01`..`04`), and pass API tests |
+| **P2-03** | Build standardized REST JSON envelope, error handler middleware, and initial event list/create/edit UI views | High | Phase 2 | Backend + Frontend Engineer | P2-02 | **Pending** | All API errors return consistent JSON; users can create, view, edit, and delete personal events with confirmation |
+
+---
+
+## Phase 3 — AI Integration and Three-Agent Workflow
+
+| ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
+|---|---|---|---|---|---|---|---|
+| **P3-01** | Implement `agent_runs` and `agent_logs` models & migrations | Critical | Phase 3 | Database Engineer | P2-01 | **Pending** | Tables created with status enums, token/cost fields, and indexes |
+| **P3-02** | Build provider-independent `BaseAIAdapter` with timeouts, retries, backoff, rate-limit handling, and mock adapter for tests | Critical | Phase 3 | AI Engineer | P1-02 | **Pending** | Adapter executes cleanly with mocked provider; timeouts, `429`, and invalid JSON recovery tested (`TC-AI-01`, `06`, `07`) |
+| **P3-03** | Implement concrete AI provider driver per `DEC-01`/`DEC-02` | Critical | Phase 3 | AI Engineer | P0-02, P3-02 | **Pending** | Live smoke test succeeds against configured provider without leaking credentials |
+| **P3-04** | Define Pydantic structured I/O contracts and versioned prompts for Mastermind, Workhorse, and Devil's Advocate | Critical | Phase 3 | AI Engineer | P3-02 | **Pending** | Prompts versioned; all 3 agent outputs strictly validated by Pydantic; `price_source` forced to `ai_estimate` |
+| **P3-05** | Build `AgentOrchestrator` executing `Mastermind → Workhorse → Devil's Advocate` with `agent_runs`/`agent_logs` persistence | Critical | Phase 3 | AI + Backend Engineer | P3-01, P3-04 | **Pending** | `POST /api/v1/events/<id>/generate` runs full pipeline, records logs/tokens, and isolates failures cleanly (`TC-AI-09`) |
+
+---
+
+## Phase 4 — Rule-Based Validation and Correction System
+
+| ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
+|---|---|---|---|---|---|---|---|
+| **P4-01** | Implement `event_plans`, `schedule_items`, `budget_items`, `tasks`, and `review_issues` models & migrations | Critical | Phase 4 | Database Engineer | P3-01 | **Pending** | All 5 tables created with `NUMERIC(12, 2)`, partial unique `is_current` index, and foreign keys |
+| **P4-02** | Implement deterministic `ValidationEngine` (budget sums, contingency check, schedule overlaps/bounds, buffers, capacity, task checks) | Critical | Phase 4 | Backend Engineer | P4-01 | **Pending** | All `EC-BG-*` and `EC-SC-*` rules produce structured `review_issues`; `Decimal` arithmetic passes unit tests |
+| **P4-03** | Integrate `ValidationEngine` into `AgentOrchestrator` bounded correction loop (configurable max 3 attempts) | Critical | Phase 4 | AI + Backend Engineer | P3-05, P4-02 | **Pending** | Loop runs ≤ 3 correction attempts; stops early when 0 blocking issues remain; saves `needs_review` if unresolved (`TC-AI-04`) |
+| **P4-04** | Implement plan versioning, version comparison endpoint, manual item CRUD, re-validation, and approval gate | Critical | Phase 4 | Backend Engineer | P4-02, P4-03 | **Pending** | Approval/verification blocked whenever any open `critical` issue exists (`TC-PL-01`); version diff returns accurate deltas |
+
+---
+
+## Phase 5 — Frontend and Dashboard
+
+| ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
+|---|---|---|---|---|---|---|---|
+| **P5-01** | Implement responsive base layout, accessible navigation, typography/spacing system, and loading/empty/error/success components | High | Phase 5 | Frontend Engineer | P1-04 | **Pending** | Responsive across mobile/desktop; forms accessible via keyboard/labels; zero unnecessary JS dependencies |
+| **P5-02** | Build Main Dashboard with event overview, verification banner, Chart.js budget chart, timeline preview, and task progress | Critical | Phase 5 | Frontend Engineer | P4-04, P5-01 | **Pending** | Dashboard accurately reflects DB totals and unresolved issue banners |
+| **P5-03** | Build AI Progress indicator and Agent Execution History views | High | Phase 5 | Frontend Engineer | P3-05, P5-01 | **Pending** | Displays current stage, attempt count (`N/3`), token/latency logs, and retry actions on failure |
+| **P5-04** | Build Schedule, Budget, Checklist, and Review/Risk Report management screens with inline editing & version comparison | Critical | Phase 5 | Frontend Engineer | P4-04, P5-02 | **Pending** | Users can inspect/edit schedule, budget (`price_source` badges), tasks, and resolve/acknowledge issues with confirmation dialogs |
+
+---
+
+## Phase 6 — Team Collaboration and Permissions
+
+| ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
+|---|---|---|---|---|---|---|---|
+| **P6-01** | Implement `organizations` and `organization_members` models & migrations | Critical | Phase 6 | Database Engineer | P1-03 | **Pending** | Tables created with `UNIQUE (organization_id, user_id)` and role `CHECK ('owner','admin','member')` |
+| **P6-02** | Implement organization CRUD, member management APIs, last-owner protection, and RBAC enforcement across all endpoints | Critical | Phase 6 | Backend Engineer | P2-02, P4-04, P6-01 | **Pending** | All `EC-TM-*` rules enforced; `TC-TM-01`..`05` pass; optimistic locking prevents silent concurrent overwrites |
+| **P6-03** | Build Team Management UI, organization switcher, and member task assignment controls | High | Phase 6 | Frontend Engineer | P5-04, P6-02 | **Pending** | Owners/Admins can manage members and assign tasks; Members can view and update assigned task statuses |
+
+---
+
+## Phase 7 — Advanced Features (Post-MVP — Kept Separate from MVP)
+
+### Phase 7A — Post-MVP Priority 1
+| ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
+|---|---|---|---|---|---|---|---|
+| **P7-01** | Implement What-If Simulation preview mode (guest/budget/duration impact) | Medium | Phase 7 | Backend + AI + Frontend | P6-03 | **Pending** | Simulates changes without overwriting active plan version |
+| **P7-02** | Implement deterministic Feasibility Score (0–100) and dashboard display | Medium | Phase 7 | Backend + Frontend | P4-04, P7-01 | **Pending** | Deterministic formula documented and unit-tested |
+| **P7-03** | Implement dedicated Risk & Contingency register and Multi-Plan Comparison view | Medium | Phase 7 | Backend + Frontend | P4-04, P5-04 | **Pending** | Side-by-side plan comparison and contingency actions functional |
+| **P7-04** | Implement Actual vs. Estimated expense tracking (`actual_amount` + variance view) | Medium | Phase 7 | Backend + Frontend | P4-04, P5-02 | **Pending** | Variance calculated with `Decimal`; `verified_quote` distinguished from estimates |
+
+### Phase 7B — Post-MVP Priority 2
+| ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
+|---|---|---|---|---|---|---|---|
+| **P7-05** | Implement PDF Plan Export | Low | Phase 7 | Backend + Frontend | P6-03 | **Pending** | Export matches selected plan version and verification status |
+| **P7-06** | Implement Email Notifications (invites, assignments, deadlines) | Low | Phase 7 | Backend / Deployment | P6-02 | **Pending** | Emails queued/sent with failure logging |
+| **P7-07** | Implement Weather Integration for outdoor/date-specific events | Low | Phase 7 | Backend + Frontend | P2-02 | **Pending** | Forecast fetched gracefully; fallback when API unavailable |
+| **P7-08** | Implement Vendor Management directory & quote linking | Low | Phase 7 | Backend + Frontend | P7-04 | **Pending** | Vendor quotes link to `budget_items` cleanly |
+| **P7-09** | Implement Economical / Balanced / Premium plan tier generation | Low | Phase 7 | AI + Frontend | P4-04, P7-03 | **Pending** | Generates 3 distinct strategy tiers respecting constraints |
+| **P7-10** | Implement Calendar Integration (`.ics` export / sync) | Low | Phase 7 | Backend + Frontend | P4-04 | **Pending** | Valid RFC 5545 `.ics` file generated with correct timezone metadata |
+
+---
+
+## Phase 8 — Testing, Security and Deployment
+
+| ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
+|---|---|---|---|---|---|---|---|
+| **P8-01** | Complete full automated Pytest matrix (unit, API, DB integration, mocked AI workflow, E2E) | Critical | Phase 8 | QA / Testing Engineer | P6-03 | **Pending** | All `Critical` and `High` matrix cases (`Section 10.2`) pass in CI without paid API calls |
+| **P8-02** | Execute security audit (IDOR, RBAC escalation, CSRF, XSS, SQLi, secret redaction, `.env` hygiene) | Critical | Phase 8 | QA + Backend Engineer | P8-01 | **Pending** | Zero critical/high security vulnerabilities remaining |
+| **P8-03** | Configure CI/CD pipeline (GitHub Actions: lint, `pytest`, migration check) | High | Phase 8 | QA / Deployment Engineer | P8-01 | **Pending** | Every PR runs automated tests and blocks merge on failure |
+| **P8-04** | Provision cloud hosting, managed PostgreSQL, TLS, backups, and secret injection per `DEC-03` | Critical | Phase 8 | QA / Deployment Engineer | P0-03, P8-02 | **Pending** | Staging/prod environment provisioned; DB backups enabled; no secrets in repo |
+| **P8-05** | Deploy MVP, run production migrations, verify `/api/v1/health`, and perform live smoke test | Critical | Phase 8 | QA / Deployment Engineer | P8-03, P8-04 | **Pending** | Live deployment healthy, migrations applied, end-to-end smoke test verified |
