@@ -36,7 +36,7 @@ def test_public_homepage_sections_links_and_official_design_system(client, csrf_
     assert "Workhorse" in html
     assert "Devil&#39;s Advocate" in html or "Devil's Advocate" in html
     assert "Available Now" in html
-    assert "Planned" in html
+    assert "Coming Soon" in html
 
     # Authenticated users can still visit / and see Dashboard navigation
     token = csrf_client()

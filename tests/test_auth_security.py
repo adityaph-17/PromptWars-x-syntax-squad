@@ -119,7 +119,7 @@ def test_html_login_register_and_logout_flow(client, csrf_client):
     assert reg_resp.status_code == 200
     html = reg_resp.get_data(as_text=True)
     assert "Welcome, Jordan Lee" in html
-    assert "Coming in Phase 2+" in html
+    assert "Coming Soon" in html
 
     # Sign out via POST with CSRF
     token = csrf_client()

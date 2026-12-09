@@ -60,8 +60,9 @@
   --color-info-border: var(--brand-green-border);
 
   /* Typography */
-  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
+  --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Spacing Scale */
@@ -190,18 +191,18 @@ a:hover {
 .site-header {
   background-color: var(--brand-green);
   color: #FFFFFF;
-  border-bottom: 3px solid var(--brand-bordeaux);
+  border-bottom: 1px solid rgba(245, 218, 191, 0.3);
   position: sticky;
   top: 0;
   z-index: 40;
-  box-shadow: var(--shadow-sm);
+  box-shadow: 0 4px 20px rgba(15, 61, 58, 0.14);
 }
 
 .header-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 4.25rem;
+  min-height: 4.5rem;
   gap: var(--space-4);
 }
 
@@ -210,9 +211,10 @@ a:hover {
   align-items: center;
   gap: var(--space-3);
   color: #FFFFFF;
+  font-family: var(--font-display);
   font-weight: 700;
-  font-size: 1.0625rem;
-  letter-spacing: -0.01em;
+  font-size: 1.25rem;
+  letter-spacing: 0.01em;
   flex-shrink: 0;
 }
 
@@ -320,9 +322,9 @@ a:hover {
 .site-footer {
   background-color: var(--brand-green);
   color: var(--brand-cream);
-  border-top: 3px solid var(--brand-bordeaux);
-  padding: var(--space-8) 0 var(--space-6);
-  font-size: 0.875rem;
+  border-top: 1px solid rgba(245, 218, 191, 0.28);
+  padding: var(--space-10) 0 var(--space-6);
+  font-size: 0.9rem;
 }
 
 .footer-grid {
@@ -447,21 +449,23 @@ a:hover {
 
 .page-title {
   margin: 0;
-  font-size: 1.75rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 2.6vw, 2.25rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.18;
   color: var(--brand-bordeaux);
 }
 
 .page-subtitle {
-  margin: var(--space-1) 0 0;
-  font-size: 0.95rem;
+  margin: var(--space-2) 0 0;
+  font-size: 1rem;
   color: var(--color-text-muted);
 }
 
 .section-header {
   max-width: 44rem;
-  margin-bottom: var(--space-8);
+  margin-bottom: var(--space-10);
 }
 
 .section-header--center {
@@ -472,8 +476,8 @@ a:hover {
 
 .section-eyebrow {
   display: inline-block;
-  margin-bottom: var(--space-2);
-  padding: 0.25rem 0.75rem;
+  margin-bottom: var(--space-3);
+  padding: 0.3rem 0.85rem;
   border-radius: var(--radius-full);
   background-color: var(--brand-green-soft);
   border: 1px solid var(--brand-green-border);
@@ -481,27 +485,29 @@ a:hover {
   font-size: 0.75rem;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.08em;
 }
 
 .section-title {
   margin: 0 0 var(--space-3);
-  font-size: clamp(1.5rem, 2.5vw, 2rem);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: clamp(1.85rem, 3vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
   color: var(--brand-bordeaux);
-  line-height: 1.2;
+  line-height: 1.16;
 }
 
 .section-subtitle {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.05rem;
+  line-height: 1.65;
   color: var(--color-text-muted);
 }
 
 /* Landing Page Sections */
 .landing-section {
-  padding: var(--space-16) 0;
+  padding: 4.75rem 0;
   scroll-margin-top: 4.5rem;
 }
 
@@ -523,7 +529,7 @@ a:hover {
 
 /* Hero Section */
 .hero-section {
-  padding: var(--space-12) 0 var(--space-16);
+  padding: 4.75rem 0 5.5rem;
   background: linear-gradient(180deg, var(--brand-cream) 0%, var(--brand-cream-subtle) 100%);
   border-bottom: 1px solid var(--color-border);
   scroll-margin-top: 4.5rem;
@@ -531,23 +537,25 @@ a:hover {
 
 .hero-grid {
   display: grid;
-  grid-template-columns: 1.1fr 0.9fr;
-  gap: var(--space-10);
+  grid-template-columns: 1.12fr 0.88fr;
+  gap: var(--space-12);
   align-items: center;
 }
 
 .hero-title {
-  margin: var(--space-3) 0 var(--space-4);
-  font-size: clamp(2rem, 3.8vw, 2.85rem);
-  font-weight: 800;
-  line-height: 1.12;
-  letter-spacing: -0.03em;
+  margin: var(--space-3) 0 var(--space-5);
+  font-family: var(--font-display);
+  font-size: clamp(2.35rem, 4.3vw, 3.4rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
   color: var(--brand-bordeaux);
 }
 
 .hero-description {
-  margin: 0 0 var(--space-6);
-  font-size: 1.0625rem;
+  margin: 0 0 var(--space-8);
+  font-size: 1.125rem;
+  line-height: 1.65;
   color: var(--color-text-muted);
   max-width: 36rem;
 }
@@ -570,9 +578,10 @@ a:hover {
 .trio-diagram {
   background-color: var(--color-surface);
   border: 1px solid var(--color-border-strong);
+  border-top: 4px solid var(--brand-bordeaux);
   border-radius: var(--radius-xl);
   padding: var(--space-6);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-lg);
 }
 
 .trio-diagram-header {
@@ -587,7 +596,8 @@ a:hover {
 
 .trio-diagram-title {
   margin: 0;
-  font-size: 0.95rem;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
   font-weight: 700;
   color: var(--brand-bordeaux);
 }
@@ -708,8 +718,9 @@ a:hover {
 
 .agent-card-title {
   margin: 0 0 var(--space-2);
-  font-size: 1.2rem;
-  font-weight: 800;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
   color: var(--brand-bordeaux);
 }
 

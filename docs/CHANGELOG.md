@@ -12,6 +12,27 @@ All notable documentation, architecture, database, and implementation changes to
 
 ---
 
+## [0.3.1] - 2026-12-09 (Royal Typography & User-Friendly Copy Polish)
+
+### Added
+- Added editorial font pairing (`Playfair Display` for display headings and `Plus Jakarta Sans` for UI text, with system font fallbacks) in `app/templates/base.html` and `app/static/css/main.css`.
+
+### Modified
+- Refined visual hierarchy, spacing, hairline Cream borders, and symmetrical 4-column feature grid in `app/static/css/main.css` and `app/templates/home/index.html`.
+- Replaced technical/engineering phase phrasing across `app/templates/home/index.html`, `app/templates/dashboard/index.html`, and `app/templates/components/_footer.html` with clear, non-technical product language (`Available Now` / `Coming Soon`).
+- Updated UI copy assertions in `tests/test_auth_security.py` and `tests/test_ui_components.py` (all 25 Pytest tests passing).
+
+### Fixed
+- *None.*
+
+### Database Changes
+- *None.*
+
+### Removed
+- *None.*
+
+---
+
 ## [0.3.0] - 2026-12-09 (Public Landing Page & Official Brand Design System)
 
 ### Added

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "components/_macros.html" import agent_card, alert, badge, button, feature_card, section_heading %}
 
-{% block title %}Agent Trio — AI-Powered Event Planning &amp; Management{% endblock %}
+{% block title %}Agent Trio — Thoughtful Event Planning, Verified{% endblock %}
 {% block main_class %}app-main--landing{% endblock %}
 
 {% block page_body %}
@@ -21,10 +21,10 @@
   <section id="home" class="hero-section">
     <div class="container hero-grid">
       <div>
-        {{ badge('Phase 1 Account Foundation Active · Planning Engine In Development', variant='success') }}
-        <h1 class="hero-title">Structured Event Planning, Reviewed Before You Commit.</h1>
+        {{ badge('Personal Accounts Open · Event Studio Coming Soon', variant='success') }}
+        <h1 class="hero-title">Thoughtful Event Planning, Verified Before You Commit.</h1>
         <p class="hero-description">
-          Agent Trio pairs three specialized AI agents—Mastermind, Workhorse, and Devil's Advocate—with deterministic backend validation so budgets, schedules, resources, and checklists are checked against real constraints.
+          Share your occasion, guest count, budget, and preferences. Agent Trio brings together three dedicated digital planners—each with a distinct role—to design, organize, and double-check your event plan with calm precision.
         </p>
 
         <div class="hero-actions">
@@ -37,42 +37,42 @@
         </div>
 
         <p class="hero-note">
-          Up to 3 structured correction passes &middot; Never marked verified while unresolved critical issues remain.
+          Refined through up to three collaborative review cycles before final approval.
         </p>
       </div>
 
-      <aside class="trio-diagram" aria-label="Three-Agent Collaboration Workflow Preview">
+      <aside class="trio-diagram" aria-label="The Three-Planner Collaboration Preview">
         <div class="trio-diagram-header">
-          <h2 class="trio-diagram-title">Three-Agent Collaboration Loop</h2>
-          {{ badge('Architecture Blueprint', variant='info') }}
+          <h2 class="trio-diagram-title">Your Planning Trio</h2>
+          {{ badge('Guided Review', variant='info') }}
         </div>
         <div class="trio-nodes">
           <div class="trio-node">
-            <span class="trio-node-step" aria-hidden="true">1</span>
+            <span class="trio-node-step" aria-hidden="true">I</span>
             <div>
-              <h3 class="trio-node-title">Mastermind &mdash; Strategy</h3>
-              <p class="trio-node-text">Breaks event requirements into work streams, dependencies, and resource categories.</p>
+              <h3 class="trio-node-title">Mastermind &mdash; The Strategist</h3>
+              <p class="trio-node-text">Maps your occasion into clear priorities, milestones, and essential needs.</p>
             </div>
           </div>
           <div class="trio-node">
-            <span class="trio-node-step" aria-hidden="true">2</span>
+            <span class="trio-node-step" aria-hidden="true">II</span>
             <div>
-              <h3 class="trio-node-title">Workhorse &mdash; Plan Generation</h3>
-              <p class="trio-node-text">Builds time-boxed schedules, category budgets, resource lists, and task checklists.</p>
+              <h3 class="trio-node-title">Workhorse &mdash; The Planner</h3>
+              <p class="trio-node-text">Crafts your day-of timeline, budget breakdown, resource list, and checklist.</p>
             </div>
           </div>
           <div class="trio-node">
-            <span class="trio-node-step" aria-hidden="true">3</span>
+            <span class="trio-node-step" aria-hidden="true">III</span>
             <div>
-              <h3 class="trio-node-title">Devil's Advocate &mdash; Audit</h3>
-              <p class="trio-node-text">Detects missing prerequisites, operational risks, and conflicts for structured correction.</p>
+              <h3 class="trio-node-title">Devil's Advocate &mdash; The Reviewer</h3>
+              <p class="trio-node-text">Spots hidden gaps, tight turnarounds, and potential risks before you book.</p>
             </div>
           </div>
           <div class="trio-node trio-node--gate">
             <span class="trio-node-step" aria-hidden="true">&check;</span>
             <div>
-              <h3 class="trio-node-title">Deterministic Rule Validation</h3>
-              <p class="trio-node-text">Verifies budget sums, date bounds, overlaps, and capacity constraints in Python.</p>
+              <h3 class="trio-node-title">Automated Sanity Check</h3>
+              <p class="trio-node-text">Double-checks every cost total, time slot, and guest limit automatically.</p>
             </div>
           </div>
         </div>
@@ -85,50 +85,50 @@
     <div class="container">
       {{ section_heading(
         'About Agent Trio',
-        'Why Event Planning Breaks Down—And How Structured Collaboration Fixes It',
-        'Coordinating budgets, schedules, guests, and tasks manually often leads to overspending and missed dependencies. Single-pass AI prompts also introduce math errors and overlooked constraints.'
+        'Why Great Gatherings Deserve More Than Guesswork',
+        'Coordinating venues, catering, schedules, guests, and budgets by hand easily leads to overspending and missed details. Quick single-step suggestions often miscalculate costs or overlook real-world timing.'
       ) }}
 
       <div class="about-problem-box">
-        <h3 class="about-problem-title">From Single-Pass Guessing to Audited Planning</h3>
+        <h3 class="about-problem-title">Three Perspectives, One Cohesive Plan</h3>
         <p class="feature-card-desc">
-          Instead of relying on one unstructured AI response, Agent Trio separates strategy, execution, and adversarial review into explicit JSON contracts, backed by deterministic backend calculations that never fabricate vendor quotes.
+          Instead of relying on one rushed draft, Agent Trio separates big-picture strategy, detailed scheduling, and critical review. Every cost estimate is clearly labeled—never disguised as a confirmed vendor quote—and checked against your real limits.
         </p>
       </div>
 
       <div class="grid grid-3">
         {{ agent_card(
-          'Agent 01 · Strategist',
+          'Planner 01 · Strategy',
           'Mastermind',
-          'Analyses event type, dates, guest count, budget, location, and preferences before any schedule is drafted.',
+          'Understands your occasion, dates, guest count, budget, and venue preferences before drafting begins.',
           [
-            'Decomposes work into logical planning phases',
-            'Identifies critical dependencies and prerequisites',
-            'Establishes target budget categories and resource needs'
+            'Organizes work into clear, manageable stages',
+            'Identifies dependencies and advance preparations',
+            'Sets balanced priorities across your entire budget'
           ],
           accent='bordeaux'
         ) }}
 
         {{ agent_card(
-          'Agent 02 · Planner',
+          'Planner 02 · Execution',
           'Workhorse',
-          'Transforms strategy into concrete operational artifacts and applies targeted fixes during correction loops.',
+          'Turns the strategy into practical timelines, budgets, and checklists—and refines details whenever feedback arrives.',
           [
-            'Generates chronological schedules with setup and breaks',
-            'Allocates category budgets tagged as AI estimates',
-            'Produces prioritized checklists and deadlines'
+            'Builds realistic schedules with setup and guest breaks',
+            'Prepares category budgets with clear estimate labels',
+            'Creates prioritized checklists with helpful deadlines'
           ],
           accent='green'
         ) }}
 
         {{ agent_card(
-          'Agent 03 · Reviewer',
+          'Planner 03 · Quality Review',
           'Devil\'s Advocate',
-          'Critically audits each draft alongside deterministic rule checks to catch blind spots early.',
+          'Challenges every draft alongside built-in checks to uncover blind spots before your event day.',
           [
-            'Flags operational risks, missing tasks, and bottlenecks',
-            'Sends structured correction directives to Workhorse',
-            'Prevents unverified plans from passing with open critical issues'
+            'Highlights hidden risks, missing tasks, and tight buffers',
+            'Sends focused improvements back for refinement',
+            'Prevents approval until critical issues are resolved'
           ],
           accent='bordeaux'
         ) }}
@@ -141,57 +141,57 @@
     <div class="container">
       {{ section_heading(
         'Services & Capabilities',
-        'Platform Capabilities and Current Implementation Status',
-        'We separate what is live today in Phase 1 from the event-planning modules scheduled across upcoming development phases.'
+        'Designed for Every Stage of Your Event',
+        'Your personal account and profile settings are ready today. Collaborative event planning tools are rolling out across upcoming releases.'
       ) }}
 
-      <div class="grid grid-3">
+      <div class="grid grid-4">
         {{ feature_card(
-          'User Accounts & Secure Access',
-          'Registration, login, logout, Argon2id password hashing, CSRF protection, rate limiting, and profile settings.',
-          status_label='Available Now · Phase 1',
+          'Account & Profile',
+          'Create your personal account, manage your profile and timezone, and keep your workspace secure.',
+          status_label='Available Now',
           status_variant='success'
         ) }}
         {{ feature_card(
           'Event Planning',
-          'Create, edit, and manage structured event records including dates, guest counts, total budgets, and team ownership.',
-          status_label='Planned · Phase 2',
+          'Organize events with clear dates, guest counts, locations, preferences, and shared team access.',
+          status_label='Coming Soon',
           status_variant='neutral'
         ) }}
         {{ feature_card(
           'Budget Allocation',
-          'Category-wise cost breakdowns stored with exact decimal precision and clear separation between AI estimates and vendor quotes.',
-          status_label='Planned · Phase 3–4',
+          'Clear category-by-category cost breakdowns separating early estimates from confirmed vendor quotes.',
+          status_label='Coming Soon',
           status_variant='neutral'
         ) }}
         {{ feature_card(
           'Schedule Generation',
-          'Time-boxed event timelines covering setup, core activities, breaks, and teardown buffers.',
-          status_label='Planned · Phase 3–4',
+          'Thoughtful timelines covering setup, main moments, guest breaks, and smooth teardown.',
+          status_label='Coming Soon',
           status_variant='neutral'
         ) }}
         {{ feature_card(
           'Task Checklist',
-          'Actionable checklists with priorities, deadlines, and team member assignments.',
-          status_label='Planned · Phase 4–6',
+          'Prioritized to-dos with deadlines so every host and teammate knows what comes next.',
+          status_label='Coming Soon',
           status_variant='neutral'
         ) }}
         {{ feature_card(
           'Resource Planning',
-          'Structured equipment, venue zone, and staffing requirements linked directly to scheduled items.',
-          status_label='Planned · Phase 3–4',
+          'Clear lists of equipment, spaces, and staffing connected directly to your event schedule.',
+          status_label='Coming Soon',
           status_variant='neutral'
         ) }}
         {{ feature_card(
           'Risk Identification',
-          'Devil\'s Advocate audit findings highlighting operational gaps, tight buffers, and capacity risks.',
-          status_label='Planned · Phase 3–4',
+          'Proactive alerts on tight transitions, missing buffers, or overlooked essentials before booking.',
+          status_label='Coming Soon',
           status_variant='neutral'
         ) }}
         {{ feature_card(
           'Plan Validation & Review',
-          'Deterministic rule checks for budget sums, overlaps, date bounds, and version comparison before plan approval.',
-          status_label='Planned · Phase 4–5',
+          'Automatic checks on budget totals, timing overlaps, and capacity before you approve a plan.',
+          status_label='Coming Soon',
           status_variant='neutral'
         ) }}
       </div>
@@ -203,51 +203,51 @@
     <div class="container">
       {{ section_heading(
         'How It Works',
-        'Six-Step Verified Planning Pipeline',
-        'Every generated plan passes through collaborative agent reasoning and deterministic backend checks before reaching the dashboard.'
+        'Six Calm Steps from Idea to Verified Plan',
+        'Every plan goes through collaborative review and automatic verification before reaching your dashboard.'
       ) }}
 
       <div class="grid grid-3">
         <article class="step-card">
           <span class="step-number">1</span>
-          <h3 class="step-title">Enter Event Details</h3>
-          <p class="step-desc">Provide event type, start and end times, guest count, budget cap, location, and preferences.</p>
+          <h3 class="step-title">Share Your Event Details</h3>
+          <p class="step-desc">Enter your occasion, dates, guest count, budget limit, location, and preferences.</p>
         </article>
 
         <article class="step-card">
           <span class="step-number">2</span>
-          <h3 class="step-title">Mastermind Strategizes</h3>
-          <p class="step-desc">Mastermind analyzes constraints and defines planning phases, work streams, and resource needs.</p>
+          <h3 class="step-title">Mastermind Sets the Strategy</h3>
+          <p class="step-desc">Maps out priorities, key stages, and the resources your gathering requires.</p>
         </article>
 
         <article class="step-card">
           <span class="step-number">3</span>
-          <h3 class="step-title">Workhorse Generates Plan</h3>
-          <p class="step-desc">Workhorse produces the time-boxed schedule, category budget allocations, and task checklist.</p>
+          <h3 class="step-title">Workhorse Builds the Plan</h3>
+          <p class="step-desc">Creates your schedule, category budget, resource notes, and preparation checklist.</p>
         </article>
 
         <article class="step-card">
           <span class="step-number">4</span>
-          <h3 class="step-title">Devil's Advocate Reviews</h3>
-          <p class="step-desc">Devil's Advocate inspects the draft for gaps, conflicts, missing tasks, and operational risks.</p>
+          <h3 class="step-title">Devil's Advocate Reviews It</h3>
+          <p class="step-desc">Inspects the plan to catch missing items, scheduling conflicts, and hidden risks.</p>
         </article>
 
         <article class="step-card">
           <span class="step-number">5</span>
-          <h3 class="step-title">Backend Validation</h3>
-          <p class="step-desc">Deterministic Python rules check budget arithmetic, date bounds, schedule overlaps, and guest capacity.</p>
+          <h3 class="step-title">Built-In Checks Verify Totals</h3>
+          <p class="step-desc">Confirms that budget math, event dates, time slots, and guest capacity add up cleanly.</p>
         </article>
 
         <article class="step-card">
           <span class="step-number">6</span>
-          <h3 class="step-title">Verified Plan or Issue Report</h3>
-          <p class="step-desc">Receive a saved plan version—or a transparent report of unresolved issues after up to 3 correction loops.</p>
+          <h3 class="step-title">Approve with Confidence</h3>
+          <p class="step-desc">Receive your verified plan—or a clear summary of any open items that need your attention.</p>
         </article>
       </div>
 
       <div class="workflow-guarantee">
         <div>
-          <strong>Verification Integrity Guarantee:</strong> A plan is never marked <em>verified</em> while unresolved critical issues remain open.
+          <strong>Built for Trust:</strong> A plan is never marked verified while important issues remain unresolved.
         </div>
         {% if current_user %}
           {{ button('Open Dashboard', href=url_for('web.dashboard'), variant='secondary', size='sm') }}
@@ -263,10 +263,10 @@
     <div class="container">
       <div class="contact-card">
         <div>
-          <span class="section-eyebrow">Project Contact &amp; Source</span>
-          <h2 class="section-title contact-title">Follow Development or Get Started Today</h2>
+          <span class="section-eyebrow">Get in Touch</span>
+          <h2 class="section-title contact-title">Follow Progress or Open Your Account</h2>
           <p class="section-subtitle">
-            Source code, documentation, and issue tracking for Agent Trio are maintained in the official GitHub repository.
+            Agent Trio is actively growing. Follow project updates on our official GitHub page, or create your account today.
           </p>
         </div>
 
@@ -277,7 +277,7 @@
             target="_blank"
             rel="noopener noreferrer"
           >
-            View GitHub Repository
+            Project Updates on GitHub
           </a>
           {% if current_user %}
             {{ button('Go to Dashboard', href=url_for('web.dashboard'), variant='primary', size='md') }}

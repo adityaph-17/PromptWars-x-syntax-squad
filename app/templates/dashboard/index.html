@@ -8,11 +8,11 @@
   <div>
     <h1 class="page-title">Welcome, {{ user.full_name }}</h1>
     <p class="page-subtitle">
-      Authenticated workspace &middot; Timezone: <strong>{{ user.timezone }}</strong>
+      Personal Workspace &middot; Timezone: <strong>{{ user.timezone }}</strong>
     </p>
   </div>
   <div>
-    {{ badge('Phase 1 Foundation Active', variant='success') }}
+    {{ badge('Account Ready', variant='success') }}
   </div>
 </div>
 
@@ -20,16 +20,16 @@
   <section class="card">
     <div class="card-header">
       <div>
-        <h2 class="card-title">Event Planning Workspace</h2>
-        <p class="card-subtitle">Core event creation and AI planning modules</p>
+        <h2 class="card-title">Your Event Studio</h2>
+        <p class="card-subtitle">Guided planning and budget workspace</p>
       </div>
-      {{ badge('Coming in Phase 2+', variant='info') }}
+      {{ badge('Coming Soon', variant='info') }}
     </div>
     <div class="card-body">
       {{ empty_state(
-        'Event planning features are scheduled for upcoming phases',
-        'Phase 1 establishes secure authentication, PostgreSQL persistence, and the shared UI system. Event CRUD, three-agent orchestration (Mastermind, Workhorse, Devil\'s Advocate), and deterministic validation will be enabled in Phases 2–5.',
-        cta_label='Review Profile & Settings',
+        'Your event planning studio is on its way',
+        'Your account is active and ready. Creating events, collaborating with Mastermind, Workhorse, and Devil\'s Advocate, and reviewing schedules and budgets will arrive in upcoming updates.',
+        cta_label='Manage Profile & Settings',
         cta_href=url_for('web.profile')
       ) }}
     </div>
@@ -38,40 +38,40 @@
   <section class="card">
     <div class="card-header">
       <div>
-        <h2 class="card-title">Upcoming System Capabilities</h2>
-        <p class="card-subtitle">Planned delivery sequence from PROJECT_PLAN.md</p>
+        <h2 class="card-title">What Is Coming Next</h2>
+        <p class="card-subtitle">Upcoming tools for your workspace</p>
       </div>
-      {{ badge('Roadmap', variant='neutral') }}
+      {{ badge('Preview', variant='neutral') }}
     </div>
     <div class="card-body">
       <ul class="roadmap-list">
         <li class="roadmap-item">
           <div>
-            <p class="roadmap-item-title">Phase 2 &mdash; Event Management &amp; REST APIs</p>
-            <p class="roadmap-item-desc">Create, edit, and manage event parameters, guest counts, and budgets.</p>
+            <p class="roadmap-item-title">Event Creation &amp; Preferences</p>
+            <p class="roadmap-item-desc">Save event dates, guest counts, locations, and total budgets in one place.</p>
           </div>
-          {{ badge('Planned', variant='neutral') }}
+          {{ badge('Coming Soon', variant='neutral') }}
         </li>
         <li class="roadmap-item">
           <div>
-            <p class="roadmap-item-title">Phase 3 &mdash; Three-Agent AI Workflow</p>
-            <p class="roadmap-item-desc">Provider-independent Mastermind, Workhorse, and Devil's Advocate orchestration.</p>
+            <p class="roadmap-item-title">Three-Planner Collaboration</p>
+            <p class="roadmap-item-desc">Mastermind, Workhorse, and Devil's Advocate work together to draft and refine your plan.</p>
           </div>
-          {{ badge('Planned', variant='neutral') }}
+          {{ badge('Coming Soon', variant='neutral') }}
         </li>
         <li class="roadmap-item">
           <div>
-            <p class="roadmap-item-title">Phase 4 &amp; 5 &mdash; Rule Validation &amp; Full Dashboard</p>
-            <p class="roadmap-item-desc">Deterministic math/schedule checks, max 3 correction loops, Chart.js analytics.</p>
+            <p class="roadmap-item-title">Schedule, Budget &amp; Verification</p>
+            <p class="roadmap-item-desc">Visual budget breakdowns, conflict-free timelines, and built-in quality checks.</p>
           </div>
-          {{ badge('Planned', variant='neutral') }}
+          {{ badge('Coming Soon', variant='neutral') }}
         </li>
         <li class="roadmap-item">
           <div>
-            <p class="roadmap-item-title">Phase 6 &mdash; Team Workspaces &amp; RBAC</p>
-            <p class="roadmap-item-desc">Organizations, Owner/Admin/Member roles, and task assignments.</p>
+            <p class="roadmap-item-title">Team Sharing &amp; Assignments</p>
+            <p class="roadmap-item-desc">Invite collaborators, manage roles, and assign checklist tasks together.</p>
           </div>
-          {{ badge('Planned', variant='neutral') }}
+          {{ badge('Coming Soon', variant='neutral') }}
         </li>
       </ul>
     </div>
