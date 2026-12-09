@@ -12,6 +12,30 @@ All notable documentation, architecture, database, and implementation changes to
 
 ---
 
+## [0.3.0] - 2026-12-09 (Public Landing Page & Official Brand Design System)
+
+### Added
+- Created public homepage (`app/templates/home/index.html`) served at `GET /` with five sections: Home/Hero (with 3-agent collaboration visual), About (problem statement + Mastermind/Workhorse/Devil's Advocate cards), Services/Features (with honest `Available Now` vs. `Planned` status badges), How It Works (6-step workflow), and Contact/Repository section.
+- Added reusable `section_heading`, `feature_card`, and `agent_card` Jinja macros in `app/templates/components/_macros.html`.
+- Added automated test `test_public_homepage_sections_links_and_official_design_system` in `tests/test_ui_components.py` (total: 25 passing tests).
+
+### Modified
+- Replaced previous color tokens in `app/static/css/main.css` with the Official Agent Trio Design System (`#6C151E` Bordeaux, `#0F3D3A` Green, `#F5DABF` Cream, `#FFFFFF` surfaces) across all pages, buttons, forms, navigation, cards, alerts, badges, modals, and footer.
+- Updated `app/templates/components/_header.html` (sticky Green header with Home, About, Services, How It Works, Contact, Login/Sign Up, and authenticated Dashboard/Profile/Sign out links), `app/templates/components/_footer.html`, `app/templates/base.html`, and `app/static/js/main.js` (auto-close mobile nav on section link click).
+- Updated `GET /` in `app/routes/web.py` to render the public landing page instead of redirecting to `/login`.
+- Updated `docs/PROJECT_PLAN.md` (Section 8.2) and `docs/TASK_TRACKER.md` (`P1-05`).
+
+### Fixed
+- *None.*
+
+### Database Changes
+- *None.*
+
+### Removed
+- *None.*
+
+---
+
 ## [0.2.1] - 2026-12-09 (Phase 1 Review & Deployment Adjustments)
 
 ### Added

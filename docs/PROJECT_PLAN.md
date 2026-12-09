@@ -590,21 +590,28 @@ LOG_LEVEL=INFO
 - **Conditional Variables:** `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, and `AI_BASE_URL` depend on the chosen AI provider (`AI_BASE_URL` is only needed for custom/self-hosted or OpenAI-compatible gateways).
 - **Redis (`REDIS_URL`):** Optional initially; reserved for Phase 3+/7 asynchronous worker queues if synchronous request execution proves too slow.
 
-### 8.2 Required Screens & UI/UX Standards (**Planned**)
+### 8.2 Official Brand Palette, Required Screens & UI/UX Standards
 
-| Screen | Core Elements & User Actions |
-|---|---|
-| 1. **Login / Registration** | Accessible email/password forms, inline validation errors, registration/login switch, clear error banner |
-| 2. **Main Dashboard** | Event selector/overview cards, verification badge, timeline preview, Chart.js budget chart, task completion gauge, agent status & review summary |
-| 3. **Event Creation / Details** | Structured form (type, dates, TZ, guests, budget, location, preferences, personal vs. org owner), edit & confirmed delete actions |
-| 4. **AI Generation Progress** | Real-time/polled stage indicator (`Mastermind → Workhorse → Rule Check → Devil's Advocate → Attempt N/3`), cancel/retry handling |
-| 5. **Agent Execution History** | Chronological audit table of `agent_runs` and expandable `agent_logs` (attempt #, latency, token usage, validation outcome) |
-| 6. **Schedule View** | Chronological timeline sorted by `start_at`, item-type badges (`setup`, `activity`, `break`, `teardown`), conflict highlights, inline add/edit/delete |
-| 7. **Budget View** | Category-grouped table (`NUMERIC` precision), Chart.js doughnut/bar visualization, `price_source` badges (`AI Estimate` vs. `Verified Quote`), contingency buffer indicator, total vs. cap bar |
-| 8. **Checklist / Tasks View** | Filterable task list by status/priority/assignee, deadline badges, member assignment dropdown (org events), status toggles |
-| 9. **Review & Risk Report** | List of `review_issues` grouped by severity (`critical`, `warning`, `info`), source (`Rule Validator` vs. `Devil's Advocate`), suggested fixes, resolve/acknowledge controls |
-| 10. **Team Management** | Organization switcher, create org, invite/add member, role management (`Owner`/`Admin`/`Member`), remove member with confirmation |
-| 11. **Profile & Settings** | Update display name, timezone, password change, view owned vs. org memberships |
+**Official Agent Trio Design System (Confirmed):**
+- **Bordeaux (`#6C151E`, RGB `108, 21, 30`):** Primary actions, key headings, and primary accents.
+- **Green (`#0F3D3A`, RGB `15, 61, 58`):** Navigation header/footer, secondary actions, and positive status indicators.
+- **Cream (`#F5DABF`, RGB `245, 218, 191`):** Page backgrounds, highlighted sections, and subtle surfaces (paired with `#FFFFFF` cards and neutral ink tokens for readability).
+- Centralized as `:root` CSS variables in `app/static/css/main.css`.
+
+| Screen | Core Elements & User Actions | Status |
+|---|---|---|
+| 0. **Public Landing Page (`/`)** | Hero, About (3-agent model), Services (honest status badges), How It Works (6 steps), Contact/Footer, auth links | **Implemented (Phase 1)** |
+| 1. **Login / Registration** | Accessible email/password forms, password visibility toggle, inline validation errors, clear alerts | **Implemented (Phase 1)** |
+| 2. **Main Dashboard** | Phase 1 placeholder live; full event cards, timeline, Chart.js budget chart, and review summary planned | **Placeholder (Phase 1) / Full (Phase 5)** |
+| 3. **Event Creation / Details** | Structured form (type, dates, TZ, guests, budget, location, preferences, personal vs. org owner), edit & confirmed delete actions | **Planned (Phase 2)** |
+| 4. **AI Generation Progress** | Real-time/polled stage indicator (`Mastermind → Workhorse → Rule Check → Devil's Advocate → Attempt N/3`), cancel/retry handling | **Planned (Phase 5)** |
+| 5. **Agent Execution History** | Chronological audit table of `agent_runs` and expandable `agent_logs` (attempt #, latency, token usage, validation outcome) | **Planned (Phase 5)** |
+| 6. **Schedule View** | Chronological timeline sorted by `start_at`, item-type badges (`setup`, `activity`, `break`, `teardown`), conflict highlights, inline add/edit/delete | **Planned (Phase 5)** |
+| 7. **Budget View** | Category-grouped table (`NUMERIC` precision), Chart.js doughnut/bar visualization, `price_source` badges (`AI Estimate` vs. `Verified Quote`), contingency buffer indicator, total vs. cap bar | **Planned (Phase 5)** |
+| 8. **Checklist / Tasks View** | Filterable task list by status/priority/assignee, deadline badges, member assignment dropdown (org events), status toggles | **Planned (Phase 5–6)** |
+| 9. **Review & Risk Report** | List of `review_issues` grouped by severity (`critical`, `warning`, `info`), source (`Rule Validator` vs. `Devil's Advocate`), suggested fixes, resolve/acknowledge controls | **Planned (Phase 5)** |
+| 10. **Team Management** | Organization switcher, create org, invite/add member, role management (`Owner`/`Admin`/`Member`), remove member with confirmation | **Planned (Phase 6)** |
+| 11. **Profile & Settings** | Update display name, timezone, password change; org membership view planned in Phase 6 | **Implemented (Phase 1)** |
 
 **UI/UX Design Principles:**
 - **Responsive Design:** Mobile-first grid/flexbox layouts usable on phones, tablets, and desktops.
