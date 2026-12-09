@@ -3,16 +3,33 @@
 from __future__ import annotations
 
 import json
+import logging
+import random
+import re
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Generic, TypeVar
+from typing import Any, Callable, Generic, Mapping, TypeVar
 
 import groq
 from pydantic import BaseModel, ValidationError
 
 from app.logging_config import redact_sensitive_text
 
+logger = logging.getLogger(__name__)
+
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
+
+_DURATION_PART_RE = re.compile(r"(\d+(?:\.\d+)?)\s*(ms|h|m|s)", re.IGNORECASE)
+_TRY_AGAIN_RE = re.compile(r"try again in\s+([0-9]+(?:\.[0-9]+)?)\s*(ms|s|m)\b", re.IGNORECASE)
+
+_PERMANENT_QUOTA_MARKERS = (
+    "insufficient_quota",
+    "exceeded your current quota",
+    "tokens per day (tpd)",
+    "requests per day (rpd)",
+    "billing_not_active",
+    "organization has been restricted",
+)
 
 
 class AIError(Exception):
@@ -52,8 +69,26 @@ class AITimeoutError(AIError):
 
 
 class AIRateLimitError(AIError):
-    """Raised when the AI provider enforces a rate limit."""
+    """Raised when the AI provider enforces a temporary rate limit."""
 
+    error_category = "rate_limited"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        user_message: str | None = None,
+        retry_after_seconds: float | None = None,
+        raw_excerpt: str | None = None,
+    ) -> None:
+        super().__init__(message, user_message=user_message, raw_excerpt=raw_excerpt)
+        self.retry_after_seconds = retry_after_seconds
+
+
+class AIQuotaExceededError(AIError):
+    """Raised when account billing quota or daily RPD/TPD allocation is exhausted."""
+
+    # Mapped to 'rate_limited' log status to satisfy the PostgreSQL check constraint cleanly.
     error_category = "rate_limited"
 
 
@@ -92,6 +127,106 @@ class AIInvocationResult(Generic[SchemaT]):
     model: str
     raw_excerpt: str
     attempts: int
+    rate_limit_remaining_tokens: int | None = None
+    rate_limit_reset_seconds: float | None = None
+
+
+def parse_duration_seconds(raw_value: Any) -> float | None:
+    """Parse numeric seconds or Groq duration syntax (e.g. '18.9375s', '1m5s', '500ms')."""
+    if raw_value is None:
+        return None
+    text = str(raw_value).strip()
+    if not text:
+        return None
+
+    try:
+        numeric = float(text)
+        return max(0.0, numeric)
+    except ValueError:
+        pass
+
+    matches = _DURATION_PART_RE.findall(text)
+    if not matches:
+        return None
+
+    total = 0.0
+    for amount_str, unit in matches:
+        amount = float(amount_str)
+        lowered = unit.lower()
+        if lowered == "ms":
+            total += amount / 1000.0
+        elif lowered == "s":
+            total += amount
+        elif lowered == "m":
+            total += amount * 60.0
+        elif lowered == "h":
+            total += amount * 3600.0
+    return max(0.0, total)
+
+
+def extract_rate_limit_headers(headers: Mapping[str, Any] | None) -> tuple[int | None, float | None]:
+    """Read x-ratelimit-remaining-tokens and x-ratelimit-reset-tokens from HTTP headers."""
+    if not headers:
+        return None, None
+    lowered = {str(k).lower(): v for k, v in headers.items()}
+
+    remaining_tokens: int | None = None
+    raw_remaining = lowered.get("x-ratelimit-remaining-tokens")
+    if raw_remaining is not None:
+        try:
+            remaining_tokens = max(0, int(str(raw_remaining).strip()))
+        except ValueError:
+            remaining_tokens = None
+
+    reset_seconds = parse_duration_seconds(
+        lowered.get("x-ratelimit-reset-tokens")
+        or lowered.get("retry-after")
+        or lowered.get("x-ratelimit-reset-requests")
+    )
+    return remaining_tokens, reset_seconds
+
+
+def extract_retry_after_from_exception(exc: Exception) -> float | None:
+    """Extract wait duration in seconds from Groq 429 headers or message body."""
+    response = getattr(exc, "response", None)
+    headers = getattr(response, "headers", None) if response is not None else None
+    if headers:
+        lowered = {str(k).lower(): v for k, v in headers.items()}
+        for header_name in (
+            "retry-after",
+            "x-ratelimit-reset-tokens",
+            "x-ratelimit-reset-requests",
+        ):
+            parsed = parse_duration_seconds(lowered.get(header_name))
+            if parsed is not None:
+                return parsed
+
+    msg = str(exc)
+    match = _TRY_AGAIN_RE.search(msg)
+    if match:
+        amount = float(match.group(1))
+        unit = match.group(2).lower()
+        if unit == "ms":
+            return amount / 1000.0
+        if unit == "m":
+            return amount * 60.0
+        return amount
+    return None
+
+
+def is_permanent_quota_error(exc: Exception) -> bool:
+    """Distinguish permanent billing/daily quota exhaustion from transient RPM/TPM limits."""
+    text = str(exc).lower()
+    if any(marker in text for marker in _PERMANENT_QUOTA_MARKERS):
+        return True
+    body = getattr(exc, "body", None)
+    if isinstance(body, Mapping):
+        err_obj = body.get("error") if isinstance(body.get("error"), Mapping) else body
+        code = str(err_obj.get("code") or "").lower()
+        err_type = str(err_obj.get("type") or "").lower()
+        if code in {"insufficient_quota", "billing_not_active"} or err_type == "insufficient_quota":
+            return True
+    return False
 
 
 def _truncate_excerpt(raw_text: str | None, limit: int = 1200) -> str:
@@ -112,7 +247,6 @@ def _enforce_strict_schema_node(node: Any) -> Any:
 
     updated = {key: _enforce_strict_schema_node(val) for key, val in node.items()}
 
-    # Strictly forbid additionalProperties and require every declared property for object schemas.
     if updated.get("type") == "object" or "properties" in updated:
         updated["type"] = "object"
         updated["additionalProperties"] = False
@@ -120,7 +254,6 @@ def _enforce_strict_schema_node(node: Any) -> Any:
         if isinstance(props, dict):
             updated["required"] = list(props.keys())
 
-    # Preserve clean $defs if present.
     if "$defs" in updated and isinstance(updated["$defs"], dict):
         updated["$defs"] = {
             name: _enforce_strict_schema_node(defn)
@@ -141,7 +274,10 @@ def _extract_usage_counts(response: Any) -> tuple[int, int, int]:
         return 0, 0, 0
     prompt_tokens = max(0, int(getattr(usage, "prompt_tokens", 0) or 0))
     completion_tokens = max(0, int(getattr(usage, "completion_tokens", 0) or 0))
-    total_tokens = max(0, int(getattr(usage, "total_tokens", 0) or (prompt_tokens + completion_tokens)))
+    total_tokens = max(
+        0,
+        int(getattr(usage, "total_tokens", 0) or (prompt_tokens + completion_tokens)),
+    )
     return prompt_tokens, completion_tokens, total_tokens
 
 
@@ -163,33 +299,66 @@ def _extract_message_content(response: Any) -> str:
 
 
 class GroqClient:
-    """Shared, reusable Groq structured-output client supporting per-agent API keys."""
+    """Shared, header-aware Groq structured-output client supporting per-agent API keys."""
 
     def __init__(
         self,
         *,
         model: str,
-        timeout: float = 45.0,
-        max_retries: int = 2,
-        retry_backoff_seconds: float = 0.75,
+        timeout: float = 60.0,
+        max_retries: int = 3,
+        retry_backoff_seconds: float = 1.5,
+        retry_max_wait_seconds: float = 25.0,
+        max_completion_tokens: int = 2200,
         client_factory: Callable[..., Any] | None = None,
         sleep_fn: Callable[[float], None] | None = None,
+        jitter_fn: Callable[[float, float], float] | None = None,
     ) -> None:
         self.model = (model or "").strip()
         self.timeout = max(1.0, float(timeout))
         self.max_retries = max(0, int(max_retries))
         self.retry_backoff_seconds = max(0.0, float(retry_backoff_seconds))
+        self.retry_max_wait_seconds = max(1.0, float(retry_max_wait_seconds))
+        self.max_completion_tokens = max(400, int(max_completion_tokens))
         self._client_factory = client_factory
-        self._sleep = sleep_fn or time.sleep
+        self.sleep_fn = sleep_fn or time.sleep
+        self._jitter = jitter_fn or random.uniform
 
     def _build_client(self, api_key: str) -> Any:
-        # Handle transient retries explicitly in generate_structured rather than inside the SDK.
         factory = self._client_factory or groq.Groq
         return factory(
             api_key=api_key,
             timeout=self.timeout,
             max_retries=0,
         )
+
+    def _compute_backoff_delay(self, attempt: int, retry_after: float | None = None) -> float:
+        """Compute bounded exponential backoff with jitter while respecting Retry-After."""
+        if self.retry_backoff_seconds <= 0 and not retry_after:
+            return 0.0
+
+        exp_base = self.retry_backoff_seconds * (2 ** (attempt - 1))
+        exp_jitter = exp_base * self._jitter(0.8, 1.25)
+        bounded_exp = min(self.retry_max_wait_seconds, exp_jitter)
+
+        if retry_after is not None and retry_after > 0:
+            jitter_pad = self._jitter(0.25, 0.85) if self.retry_backoff_seconds > 0 else 0.0
+            return min(self.retry_max_wait_seconds + 1.0, max(bounded_exp, retry_after + jitter_pad))
+
+        return bounded_exp
+
+    def _invoke_chat_completion(
+        self,
+        client: Any,
+        *,
+        create_kwargs: dict[str, Any],
+    ) -> tuple[Any, Mapping[str, Any] | None]:
+        completions = client.chat.completions
+        if hasattr(completions, "with_raw_response"):
+            raw_resp = completions.with_raw_response.create(**create_kwargs)
+            return raw_resp.parse(), getattr(raw_resp, "headers", None)
+        response = completions.create(**create_kwargs)
+        return response, None
 
     def generate_structured(
         self,
@@ -201,8 +370,9 @@ class GroqClient:
         system_prompt: str,
         user_payload: dict[str, Any],
         temperature: float = 0.2,
+        max_completion_tokens: int | None = None,
     ) -> AIInvocationResult[SchemaT]:
-        """Call Groq chat completions with strict JSON Schema enforcement and validate via Pydantic."""
+        """Call Groq chat completions with strict JSON Schema and header-aware retries."""
         normalized_key = (api_key or "").strip()
         if not normalized_key:
             raise AIConfigurationError(
@@ -219,37 +389,45 @@ class GroqClient:
             )
 
         strict_schema = build_strict_json_schema(response_schema)
-        serialized_user_payload = json.dumps(user_payload, ensure_ascii=False)
+        serialized_user_payload = json.dumps(user_payload, ensure_ascii=False, separators=(",", ":"))
         client = self._build_client(normalized_key)
+        completion_cap = max_completion_tokens or self.max_completion_tokens
+
+        create_kwargs = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": serialized_user_payload},
+            ],
+            "temperature": temperature,
+            "max_completion_tokens": completion_cap,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": schema_name,
+                    "strict": True,
+                    "schema": strict_schema,
+                },
+            },
+        }
 
         started_monotonic = time.monotonic()
         last_transient_error: AIError | None = None
         total_attempts = self.max_retries + 1
 
         for attempt in range(1, total_attempts + 1):
+            retry_after_hint: float | None = None
             try:
-                response = client.chat.completions.create(
-                    model=self.model,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": serialized_user_payload},
-                    ],
-                    temperature=temperature,
-                    response_format={
-                        "type": "json_schema",
-                        "json_schema": {
-                            "name": schema_name,
-                            "strict": True,
-                            "schema": strict_schema,
-                        },
-                    },
+                response, headers = self._invoke_chat_completion(
+                    client,
+                    create_kwargs=create_kwargs,
                 )
             except (groq.AuthenticationError, groq.PermissionDeniedError) as exc:
                 raise AIAuthenticationError(
                     f"Groq authentication failed for {api_key_slot}: {exc}",
                     user_message=(
                         f"AI provider authentication failed for {api_key_slot}. "
-                        "Please verify the server API credentials."
+                        "Please verify your Groq API credentials."
                     ),
                 ) from exc
             except groq.BadRequestError as exc:
@@ -264,12 +442,33 @@ class GroqClient:
                     user_message="The AI planning service timed out. Please try again shortly.",
                 )
             except groq.RateLimitError as exc:
+                if is_permanent_quota_error(exc):
+                    raise AIQuotaExceededError(
+                        f"Groq quota exhausted for {api_key_slot}: {exc}",
+                        user_message=(
+                            "Your Groq API quota or daily limit has been reached. "
+                            "Check Groq billing or daily quota before retrying."
+                        ),
+                    ) from exc
+
+                retry_after_hint = extract_retry_after_from_exception(exc)
+                if retry_after_hint is not None and retry_after_hint > self.retry_max_wait_seconds:
+                    wait_note = f" Please wait about {int(round(retry_after_hint))}s and retry."
+                    raise AIRateLimitError(
+                        f"Groq rate limit reset ({retry_after_hint:.2f}s) exceeds max retry wait ({self.retry_max_wait_seconds}s) for {api_key_slot}: {exc}",
+                        user_message="The AI planning service is rate-limited." + wait_note,
+                        retry_after_seconds=retry_after_hint,
+                    ) from exc
+
+                wait_hint = (
+                    f" Please wait about {int(round(retry_after_hint))}s before retrying."
+                    if retry_after_hint
+                    else " Please wait a moment and try again."
+                )
                 last_transient_error = AIRateLimitError(
                     f"Groq rate limit reached on attempt {attempt} for {api_key_slot}: {exc}",
-                    user_message=(
-                        "The AI planning service is temporarily rate-limited. "
-                        "Please wait a moment and try again."
-                    ),
+                    user_message=f"The AI planning service is temporarily rate-limited.{wait_hint}",
+                    retry_after_seconds=retry_after_hint,
                 )
             except (groq.APIConnectionError, groq.InternalServerError) as exc:
                 last_transient_error = AIProviderError(
@@ -284,16 +483,32 @@ class GroqClient:
                         f"Groq status {status_code} for {api_key_slot}: {exc}",
                         user_message=(
                             f"AI provider authentication failed for {api_key_slot}. "
-                            "Please verify the server API credentials."
+                            "Please verify your Groq API credentials."
                         ),
                     ) from exc
                 if status_code == 429:
+                    if is_permanent_quota_error(exc):
+                        raise AIQuotaExceededError(
+                            f"Groq HTTP 429 quota exhausted for {api_key_slot}: {exc}",
+                            user_message=(
+                                "Your Groq API quota or daily limit has been reached. "
+                                "Check Groq billing or daily quota before retrying."
+                            ),
+                        ) from exc
+                    retry_after_hint = extract_retry_after_from_exception(exc)
+                    if retry_after_hint is not None and retry_after_hint > self.retry_max_wait_seconds:
+                        raise AIRateLimitError(
+                            f"Groq HTTP 429 wait ({retry_after_hint:.2f}s) exceeds max retry wait for {api_key_slot}: {exc}",
+                            user_message=(
+                                f"The AI planning service is rate-limited. Please wait about "
+                                f"{int(round(retry_after_hint))}s and retry."
+                            ),
+                            retry_after_seconds=retry_after_hint,
+                        ) from exc
                     last_transient_error = AIRateLimitError(
                         f"Groq HTTP 429 on attempt {attempt}: {exc}",
-                        user_message=(
-                            "The AI planning service is temporarily rate-limited. "
-                            "Please wait a moment and try again."
-                        ),
+                        user_message="The AI planning service is temporarily rate-limited. Please wait and retry.",
+                        retry_after_seconds=retry_after_hint,
                     )
                 elif status_code >= 500:
                     last_transient_error = AIProviderError(
@@ -338,7 +553,19 @@ class GroqClient:
                     ) from exc
 
                 prompt_tokens, completion_tokens, total_tokens = _extract_usage_counts(response)
+                remaining_tokens, reset_seconds = extract_rate_limit_headers(headers)
                 latency_ms = max(0, int((time.monotonic() - started_monotonic) * 1000))
+
+                logger.info(
+                    "Groq call succeeded schema=%s slot=%s attempt=%s prompt_tokens=%s completion_tokens=%s remaining_tokens=%s latency_ms=%s",
+                    schema_name,
+                    api_key_slot,
+                    attempt,
+                    prompt_tokens,
+                    completion_tokens,
+                    remaining_tokens,
+                    latency_ms,
+                )
 
                 return AIInvocationResult(
                     parsed=parsed,
@@ -349,11 +576,23 @@ class GroqClient:
                     model=self.model,
                     raw_excerpt=excerpt,
                     attempts=attempt,
+                    rate_limit_remaining_tokens=remaining_tokens,
+                    rate_limit_reset_seconds=reset_seconds,
                 )
 
-            if attempt < total_attempts and self.retry_backoff_seconds > 0:
-                delay = min(self.retry_backoff_seconds * (2 ** (attempt - 1)), 4.0)
-                self._sleep(delay)
+            if attempt < total_attempts:
+                delay = self._compute_backoff_delay(attempt, retry_after=retry_after_hint)
+                logger.warning(
+                    "Groq transient failure schema=%s slot=%s attempt=%s/%s retry_after=%s waiting=%.2fs",
+                    schema_name,
+                    api_key_slot,
+                    attempt,
+                    total_attempts,
+                    retry_after_hint,
+                    delay,
+                )
+                if delay > 0:
+                    self.sleep_fn(delay)
 
         assert last_transient_error is not None
         raise last_transient_error

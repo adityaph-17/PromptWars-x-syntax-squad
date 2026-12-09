@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from app.ai import (
     AIAuthenticationError,
     AIConfigurationError,
+    AIQuotaExceededError,
     AIRateLimitError,
     AITimeoutError,
     AIValidationError,
@@ -23,6 +24,8 @@ from app.ai import (
     GroqClient,
     MastermindAgent,
     WorkhorseAgent,
+    extract_retry_after_from_exception,
+    parse_duration_seconds,
 )
 from app.extensions import db
 from app.logging_config import redact_sensitive_text
@@ -738,3 +741,208 @@ def test_missing_server_groq_keys_returns_503_without_exposing_secrets(app, clie
         outcome = run_event_planning(ev.id, ev.owner_user_id)
         assert outcome.succeeded is False
         assert isinstance(outcome.error, AIConfigurationError)
+
+
+def test_rate_limit_header_parsing_backoff_jitter_and_recovery(monkeypatch):
+    assert parse_duration_seconds("18.9375s") == pytest.approx(18.9375)
+    assert parse_duration_seconds("1m5.5s") == pytest.approx(65.5)
+    assert parse_duration_seconds("500ms") == pytest.approx(0.5)
+    assert parse_duration_seconds("14") == pytest.approx(14.0)
+
+    req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    # Real-world Groq TPM error message contains a billing upsell link; must stay retryable.
+    tpm_resp = httpx.Response(
+        429,
+        request=req,
+        headers={"retry-after": "19", "x-ratelimit-reset-tokens": "18.9375s"},
+    )
+    tpm_exc = groq.RateLimitError(
+        "Rate limit reached for model `openai/gpt-oss-120b` on tokens per minute (TPM): "
+        "Limit 8000, Used 5881, Requested 4644. Please try again in 18.9375s. "
+        "Need more tokens? Upgrade to Dev Tier today at https://console.groq.com/settings/billing",
+        response=tpm_resp,
+        body=None,
+    )
+    assert extract_retry_after_from_exception(tpm_exc) == pytest.approx(19.0)
+
+    sleep_log: list[float] = []
+    attempts = {"count": 0}
+
+    def retry_then_succeed(_):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise tpm_exc
+        return _fake_groq_response(_sample_mastermind_dict())
+
+    _install_mock_groq_sdk(monkeypatch, handlers_by_key={"gsk_tpm": retry_then_succeed})
+    client = GroqClient(
+        model="openai/gpt-oss-120b",
+        max_retries=2,
+        retry_backoff_seconds=1.5,
+        retry_max_wait_seconds=25.0,
+        sleep_fn=sleep_log.append,
+        jitter_fn=lambda low, high: (low + high) / 2.0,
+    )
+    res = client.generate_structured(
+        api_key="gsk_tpm",
+        api_key_slot="GROQ_API_KEY_1",
+        schema_name="mastermind_output",
+        response_schema=MastermindOutput,
+        system_prompt="test",
+        user_payload={},
+    )
+    assert res.attempts == 2
+    assert len(sleep_log) == 1
+    # Respects Retry-After (19.0s) plus midpoint jitter pad (0.55s).
+    assert sleep_log[0] == pytest.approx(19.55)
+
+    # Exceeding retry_max_wait_seconds fails cleanly without sleeping 120s.
+    long_resp = httpx.Response(429, request=req, headers={"retry-after": "120"})
+    long_exc = groq.RateLimitError("Please try again in 2m.", response=long_resp, body=None)
+    _install_mock_groq_sdk(monkeypatch, handlers_by_key={"gsk_long": lambda _: (_ for _ in ()).throw(long_exc)})
+    short_cap_sleeps: list[float] = []
+    short_cap_client = GroqClient(
+        model="openai/gpt-oss-120b",
+        max_retries=3,
+        retry_backoff_seconds=1.0,
+        retry_max_wait_seconds=20.0,
+        sleep_fn=short_cap_sleeps.append,
+    )
+    with pytest.raises(AIRateLimitError) as exc_info:
+        short_cap_client.generate_structured(
+            api_key="gsk_long",
+            api_key_slot="GROQ_API_KEY_1",
+            schema_name="mastermind_output",
+            response_schema=MastermindOutput,
+            system_prompt="test",
+            user_payload={},
+        )
+    assert short_cap_sleeps == []
+    assert "120s" in exc_info.value.user_message
+
+
+def test_quota_exhaustion_fails_fast_without_retries(app, client, csrf_client, monkeypatch):
+    monkeypatch.setitem(app.config, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_1", "gsk_quota_1")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_2", "gsk_quota_2")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_3", "gsk_quota_3")
+    monkeypatch.setitem(app.config, "GROQ_MAX_RETRIES", 3)
+
+    req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    resp429 = httpx.Response(429, request=req)
+    quota_exc = groq.RateLimitError(
+        "Rate limit reached on tokens per day (TPD): You exceeded your current quota.",
+        response=resp429,
+        body={"error": {"code": "insufficient_quota", "type": "insufficient_quota"}},
+    )
+
+    calls = _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={"gsk_quota_1": lambda _: (_ for _ in ()).throw(quota_exc)},
+    )
+
+    csrf_token = _register_and_login(client, csrf_client, email="quota@example.com")
+    event = _create_sample_event(client, csrf_token)
+
+    resp = client.post(
+        f"/api/events/{event['id']}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert resp.status_code == 429
+    body = resp.get_json()
+    assert body["error"]["code"] == "AI_QUOTA_EXHAUSTED"
+    # Permanent quota exhaustion must not waste retries.
+    assert len(calls) == 1
+
+
+def test_proactive_tpm_pacing_pauses_before_next_stage_when_headers_low(app, client, csrf_client, monkeypatch):
+    monkeypatch.setitem(app.config, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_1", "gsk_pace_1")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_2", "gsk_pace_2")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_3", "gsk_pace_3")
+
+    sleep_log: list[float] = []
+
+    class FakeRawGroq:
+        def __init__(self, *, api_key=None, **kwargs):
+            self.api_key = api_key
+
+            class _RawCompletions:
+                @staticmethod
+                def create(**_):
+                    if api_key == "gsk_pace_1":
+                        parsed = _fake_groq_response(_sample_mastermind_dict())
+                        headers = {"x-ratelimit-remaining-tokens": "6200", "x-ratelimit-reset-tokens": "2s"}
+                    elif api_key == "gsk_pace_2":
+                        parsed = _fake_groq_response(_sample_workhorse_dict())
+                        headers = {"x-ratelimit-remaining-tokens": "900", "x-ratelimit-reset-tokens": "4.5s"}
+                    else:
+                        parsed = _fake_groq_response(_sample_devils_advocate_dict())
+                        headers = {"x-ratelimit-remaining-tokens": "5000", "x-ratelimit-reset-tokens": "1s"}
+                    return SimpleNamespace(headers=headers, parse=lambda p=parsed: p)
+
+            class _Completions:
+                with_raw_response = _RawCompletions()
+
+            self.chat = SimpleNamespace(completions=_Completions())
+
+    monkeypatch.setattr(groq, "Groq", FakeRawGroq)
+    monkeypatch.setattr("app.ai.client.time.sleep", sleep_log.append)
+
+    csrf_token = _register_and_login(client, csrf_client, email="pacing@example.com")
+    event = _create_sample_event(client, csrf_token)
+    resp = client.post(
+        f"/api/events/{event['id']}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert resp.status_code == 201
+    # Paused proactively between Stage 2 (remaining=900 < 3000) and Stage 3 (4.5s + 0.35s).
+    assert len(sleep_log) == 1
+    assert sleep_log[0] == pytest.approx(4.85)
+
+
+def test_stale_abandoned_run_recovers_cleanly(app, client, csrf_client, monkeypatch):
+    monkeypatch.setitem(app.config, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_1", "gsk_stale_1")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_2", "gsk_stale_2")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_3", "gsk_stale_3")
+    _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={
+            "gsk_stale_1": lambda _: _fake_groq_response(_sample_mastermind_dict()),
+            "gsk_stale_2": lambda _: _fake_groq_response(_sample_workhorse_dict()),
+            "gsk_stale_3": lambda _: _fake_groq_response(_sample_devils_advocate_dict()),
+        },
+    )
+
+    csrf_token = _register_and_login(client, csrf_client, email="stale@example.com")
+    event = _create_sample_event(client, csrf_token)
+    event_id = uuid.UUID(event["id"])
+
+    with app.app_context():
+        ev = db.session.get(Event, event_id)
+        abandoned = AgentRun(
+            event_id=ev.id,
+            triggered_by_user_id=ev.owner_user_id,
+            status="running",
+            current_stage="workhorse",
+            ai_provider="groq",
+            ai_model="openai/gpt-oss-120b",
+            started_at=datetime.now(timezone.utc) - timedelta(minutes=15),
+        )
+        db.session.add(abandoned)
+        db.session.commit()
+        abandoned_id = abandoned.id
+
+    resp = client.post(
+        f"/api/events/{event_id}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert resp.status_code == 201
+    with app.app_context():
+        old_run = db.session.get(AgentRun, abandoned_id)
+        assert old_run.status == "failed"
+        assert old_run.current_stage == "failed"

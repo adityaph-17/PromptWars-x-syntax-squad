@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
 
 from flask import current_app
@@ -24,7 +24,9 @@ from app.ai.client import (
     AIAuthenticationError,
     AIConfigurationError,
     AIError,
+    AIInvocationResult,
     AIProviderError,
+    AIQuotaExceededError,
     AIRateLimitError,
     AITimeoutError,
     AIValidationError,
@@ -95,8 +97,10 @@ def build_groq_client_from_config(
     cfg = config if config is not None else current_app.config
     return GroqClient(
         model=str(cfg.get("GROQ_MODEL") or "").strip(),
-        timeout=float(cfg.get("GROQ_TIMEOUT", 45.0)),
-        max_retries=int(cfg.get("GROQ_MAX_RETRIES", 2)),
+        timeout=float(cfg.get("GROQ_TIMEOUT", 60.0)),
+        max_retries=int(cfg.get("GROQ_MAX_RETRIES", 3)),
+        retry_max_wait_seconds=float(cfg.get("GROQ_MAX_RETRY_WAIT", 25.0)),
+        max_completion_tokens=int(cfg.get("GROQ_MAX_COMPLETION_TOKENS", 2200)),
         client_factory=client_factory,
         sleep_fn=sleep_fn,
     )
@@ -110,6 +114,8 @@ def map_ai_error_to_http(error: AIError) -> tuple[str, int]:
         return "AI_AUTH_FAILED", 503
     if isinstance(error, AITimeoutError):
         return "AI_TIMEOUT", 504
+    if isinstance(error, AIQuotaExceededError):
+        return "AI_QUOTA_EXHAUSTED", 429
     if isinstance(error, AIRateLimitError):
         return "AI_RATE_LIMITED", 429
     if isinstance(error, AIValidationError):
@@ -119,20 +125,54 @@ def map_ai_error_to_http(error: AIError) -> tuple[str, int]:
     return "AI_EXECUTION_FAILED", 502
 
 
+def _pace_between_stages(
+    client: GroqClient,
+    previous_result: AIInvocationResult[Any],
+    *,
+    min_required_tokens: int = 3200,
+) -> None:
+    """Proactively pause when Groq rate-limit headers show the TPM window is nearly full."""
+    remaining = previous_result.rate_limit_remaining_tokens
+    reset_s = previous_result.rate_limit_reset_seconds
+    if remaining is None or reset_s is None:
+        return
+    if remaining < min_required_tokens and 0 < reset_s <= client.retry_max_wait_seconds:
+        wait_s = min(reset_s + 0.35, client.retry_max_wait_seconds)
+        current_app.logger.info(
+            "Proactive TPM pacing pause remaining_tokens=%s reset_s=%.2f sleeping=%.2fs",
+            remaining,
+            reset_s,
+            wait_s,
+        )
+        client.sleep_fn(wait_s)
+
+
 def _create_initial_run(event: Event, user_id: uuid.UUID, ai_provider: str, ai_model: str) -> AgentRun:
-    existing_active = (
+    now = datetime.now(timezone.utc)
+    stale_cutoff = now - timedelta(minutes=10)
+
+    active_runs = (
         AgentRun.query.filter(
             AgentRun.event_id == event.id,
             AgentRun.status.in_(("pending", "running")),
         )
-        .first()
+        .all()
     )
-    if existing_active is not None:
-        raise DuplicateAgentRunError(
-            "An AI planning run is already in progress for this event."
-        )
+    for active in active_runs:
+        ref_time = active.started_at or active.created_at
+        if ref_time is not None and ref_time < stale_cutoff:
+            # Recover abandoned run rows left by unexpected worker termination.
+            active.status = "failed"
+            active.current_stage = "failed"
+            active.error_message = "Previous execution exceeded runtime window and was closed."
+            active.completed_at = now
+        else:
+            raise DuplicateAgentRunError(
+                "An AI planning run is already in progress for this event."
+            )
+    if active_runs:
+        db.session.flush()
 
-    now = datetime.now(timezone.utc)
     run = AgentRun(
         event_id=event.id,
         triggered_by_user_id=user_id,
@@ -341,6 +381,8 @@ def run_event_planning(
     run.current_stage = "workhorse"
     db.session.commit()
 
+    _pace_between_stages(client, mastermind_res, min_required_tokens=3000)
+
     # Stage 2: Workhorse
     workhorse_input = workhorse_agent.build_input(event, mastermind_res.parsed)
     t1 = time.monotonic()
@@ -397,6 +439,8 @@ def run_event_planning(
     run.total_tokens += workhorse_res.total_tokens
     run.current_stage = "devils_advocate"
     db.session.commit()
+
+    _pace_between_stages(client, workhorse_res, min_required_tokens=3000)
 
     # Stage 3: Devil's Advocate
     devils_input = devils_agent.build_input(

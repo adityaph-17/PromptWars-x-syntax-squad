@@ -458,7 +458,7 @@
           {% if latest_plan.review_issues %}
             <div class="ai-issue-list">
               {% for issue in latest_plan.review_issues %}
-                <article class="ai-issue-card">
+                <article class="ai-issue-card" data-severity="{{ issue.severity }}">
                   <div class="ai-issue-top">
                     <strong>[{{ issue.code }}] {{ issue.title }}</strong>
                     <span class="badge {% if issue.severity in ('critical', 'high') %}badge-error{% elif issue.severity == 'medium' %}badge-warning{% else %}badge-neutral{% endif %}">

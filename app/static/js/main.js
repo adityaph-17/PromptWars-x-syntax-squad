@@ -264,8 +264,14 @@
     }
 
     function setAgentBadge(role, statusText, variantClass, metaText) {
+      var card = document.querySelector('[data-agent-card="' + role + '"]');
       var badge = document.querySelector('[data-agent-status="' + role + '"]');
       var meta = document.querySelector('[data-agent-meta="' + role + '"]');
+      if (card) {
+        card.classList.remove("is-running", "is-failed");
+        if (variantClass === "badge-info") card.classList.add("is-running");
+        if (variantClass === "badge-error") card.classList.add("is-failed");
+      }
       if (badge) {
         badge.className = "badge " + variantClass;
         badge.textContent = statusText;
@@ -491,6 +497,7 @@
           var issueList = createEl("div", "ai-issue-list");
           issues.forEach(function (issue) {
             var card = createEl("article", "ai-issue-card");
+            card.setAttribute("data-severity", issue.severity || "medium");
             var top = createEl("div", "ai-issue-top");
             top.appendChild(createEl("strong", "", "[" + issue.code + "] " + issue.title));
             var sevClass = (issue.severity === "critical" || issue.severity === "high") ? "badge-error" : (issue.severity === "medium" ? "badge-warning" : "badge-neutral");

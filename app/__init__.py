@@ -45,15 +45,25 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app.config["GROQ_API_KEY_3"] = os.getenv("GROQ_API_KEY_3", app.config.get("GROQ_API_KEY_3", "")).strip()
     app.config["GROQ_MODEL"] = os.getenv("GROQ_MODEL", app.config.get("GROQ_MODEL", "openai/gpt-oss-120b")).strip() or "openai/gpt-oss-120b"
     try:
-        raw_timeout = float(os.getenv("GROQ_TIMEOUT", str(app.config.get("GROQ_TIMEOUT", 45.0))))
+        raw_timeout = float(os.getenv("GROQ_TIMEOUT", str(app.config.get("GROQ_TIMEOUT", 60.0))))
         app.config["GROQ_TIMEOUT"] = max(5.0, min(120.0, raw_timeout))
     except ValueError:
-        app.config["GROQ_TIMEOUT"] = 45.0
+        app.config["GROQ_TIMEOUT"] = 60.0
     try:
-        raw_retries = int(os.getenv("GROQ_MAX_RETRIES", str(app.config.get("GROQ_MAX_RETRIES", 2))))
+        raw_retries = int(os.getenv("GROQ_MAX_RETRIES", str(app.config.get("GROQ_MAX_RETRIES", 3))))
         app.config["GROQ_MAX_RETRIES"] = max(0, min(5, raw_retries))
     except ValueError:
-        app.config["GROQ_MAX_RETRIES"] = 2
+        app.config["GROQ_MAX_RETRIES"] = 3
+    try:
+        raw_max_wait = float(os.getenv("GROQ_MAX_RETRY_WAIT", str(app.config.get("GROQ_MAX_RETRY_WAIT", 25.0))))
+        app.config["GROQ_MAX_RETRY_WAIT"] = max(1.0, min(60.0, raw_max_wait))
+    except ValueError:
+        app.config["GROQ_MAX_RETRY_WAIT"] = 25.0
+    try:
+        raw_max_tokens = int(os.getenv("GROQ_MAX_COMPLETION_TOKENS", str(app.config.get("GROQ_MAX_COMPLETION_TOKENS", 2200))))
+        app.config["GROQ_MAX_COMPLETION_TOKENS"] = max(400, min(8192, raw_max_tokens))
+    except ValueError:
+        app.config["GROQ_MAX_COMPLETION_TOKENS"] = 2200
 
     if test_config:
         app.config.update(test_config)

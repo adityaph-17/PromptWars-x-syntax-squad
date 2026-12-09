@@ -16,11 +16,15 @@ from app.ai.client import (
     AIError,
     AIInvocationResult,
     AIProviderError,
+    AIQuotaExceededError,
     AIRateLimitError,
     AITimeoutError,
     AIValidationError,
     GroqClient,
     build_strict_json_schema,
+    extract_rate_limit_headers,
+    extract_retry_after_from_exception,
+    parse_duration_seconds,
 )
 
 __all__ = [
@@ -29,6 +33,7 @@ __all__ = [
     "AIError",
     "AIInvocationResult",
     "AIProviderError",
+    "AIQuotaExceededError",
     "AIRateLimitError",
     "AITimeoutError",
     "AIValidationError",
@@ -42,4 +47,7 @@ __all__ = [
     "WORKHORSE_AGENT",
     "WorkhorseAgent",
     "build_strict_json_schema",
+    "extract_rate_limit_headers",
+    "extract_retry_after_from_exception",
+    "parse_duration_seconds",
 ]

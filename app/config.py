@@ -52,8 +52,10 @@ class BaseConfig:
     GROQ_API_KEY_2: str = ""
     GROQ_API_KEY_3: str = ""
     GROQ_MODEL: str = "openai/gpt-oss-120b"
-    GROQ_TIMEOUT: float = 45.0
-    GROQ_MAX_RETRIES: int = 2
+    GROQ_TIMEOUT: float = 60.0
+    GROQ_MAX_RETRIES: int = 3
+    GROQ_MAX_RETRY_WAIT: float = 25.0
+    GROQ_MAX_COMPLETION_TOKENS: int = 2200
 
     @classmethod
     def validate(cls, config_mapping: dict[str, Any]) -> None:

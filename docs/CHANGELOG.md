@@ -12,6 +12,27 @@ All notable documentation, architecture, database, and implementation changes to
 
 ---
 
+## [0.5.1] - 2026-12-09 (Groq Rate-Limit Resilience & SaaS UI/UX Redesign)
+
+### Added
+- **Groq Header-Aware Backoff, Pacing & Quota Handling (`app/ai/client.py`, `app/services/ai_orchestrator.py`):**
+  - Added `parse_duration_seconds()` (`18.9375s`, `1m5.5s`, `500ms`), `extract_rate_limit_headers()`, `extract_retry_after_from_exception()`, and `is_permanent_quota_error()` (accurately separating daily/billing `insufficient_quota`/`TPD`/`RPD` errors from transient TPM errors that include Groq's console upgrade URL).
+  - Added `AIQuotaExceededError` (`429 AI_QUOTA_EXHAUSTED`, non-retried) and `GROQ_MAX_RETRY_WAIT` (`25.0s`) + `GROQ_MAX_COMPLETION_TOKENS` (`2200`) configuration bounds in `.env.example`, `app/config.py`, and `app/__init__.py`.
+  - Added proactive inter-stage TPM pacing (`_pace_between_stages()`) using Groq `x-ratelimit-remaining-tokens` and `x-ratelimit-reset-tokens` headers, plus abandoned stale-run recovery (`> 10m`) alongside strict `409 DUPLICATE_RUN` concurrency guards.
+- **Automated Reliability Tests (`tests/test_ai_phase3.py`):**
+  - Added 4 tests covering Groq duration parsing, `Retry-After` jittered retry recovery, long reset fast-fail, permanent quota fail-fast, proactive TPM header pacing, and stale abandoned run recovery (`48/48` passing tests total).
+
+### Modified
+- **Prompt & Payload Token Optimization (`app/ai/prompts.py`):** Compacted `build_workhorse_payload()` and `build_devils_advocate_payload()` projections and tightened system prompt output bounds to fit comfortably within shared organization 8,000 TPM windows on `openai/gpt-oss-120b`.
+- **Complete SaaS UI/UX Redesign (`app/static/css/main.css`, `app/static/js/main.js`, `app/templates/home/index.html`, `app/templates/events/detail.html`):**
+  - Refined official Bordeaux (`#6C151E`), Green (`#0F3D3A`), and Cream (`#F5DABF`) design system onto crisp porcelain (`#FBF8F4`) & elevated white (`#FFFFFF`) surfaces with hairline borders, tabular numerals, focused input rings, refined floating dock navigation bar, streamlined card window headers, live capability statuses on the homepage, and running/failed visual states on AI Planning Studio agent cards & severity-accented Devil's Advocate cards.
+- **Documentation:** Updated `docs/PROJECT_PLAN.md`, `docs/TASK_TRACKER.md`, and `docs/CHANGELOG.md`.
+
+### Database Changes
+- *None (existing `agent_runs`, `agent_logs`, and `event_plans` schema preserved).*
+
+---
+
 ## [0.5.0] - 2026-12-09 (Phase 3 — Groq Integration & Three-Agent AI Workflow)
 
 ### Added
