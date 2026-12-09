@@ -14,7 +14,7 @@ from app.schemas.auth import (
     RegisterInput,
     format_pydantic_errors,
 )
-from app.schemas.event import EventCreateInput, EventPatchInput
+from app.schemas.event import EventCreateInput, EventPatchInput, EventUpdateInput
 from app.security.decorators import load_current_user, login_required
 from app.security.rate_limit import login_rate_limiter
 from app.services.auth_service import (
@@ -218,10 +218,8 @@ def _load_owned_event_or_error(event_id: str):
     user = load_current_user()
     try:
         return get_user_event(event_id, user.id), None
-    except EventNotFoundError as exc:
-        return None, json_error("NOT_FOUND", str(exc), 404)
-    except EventPermissionError as exc:
-        return None, json_error("FORBIDDEN", str(exc), 403)
+    except (EventNotFoundError, EventPermissionError):
+        return None, json_error("NOT_FOUND", "Event not found.", 404)
 
 
 @api_v1_bp.get("/events")
@@ -300,7 +298,7 @@ def api_update_event(event_id: str):
     user = load_current_user()
     try:
         if request.method == "PUT":
-            payload = EventCreateInput(**body)
+            payload = EventUpdateInput(**body)
         else:
             patch = EventPatchInput(**body)
             payload = merge_patch_with_event(event, patch)

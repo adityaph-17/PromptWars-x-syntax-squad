@@ -234,33 +234,41 @@ def test_cross_user_event_access_prevented_idor(app, client):
     assert list_b.status_code == 200
     assert list_b.get_json()["data"]["count"] == 0
 
-    # User B API access -> 403 Forbidden
-    assert client_b.get(f"/api/events/{event_id}").status_code == 403
+    # User B API access -> 404 Not Found (does not leak existence)
+    assert client_b.get(f"/api/events/{event_id}").status_code == 404
     assert (
         client_b.patch(
             f"/api/events/{event_id}",
             json={"title": "Hijacked"},
             headers={"X-CSRFToken": token_b},
         ).status_code
-        == 403
+        == 404
+    )
+    assert (
+        client_b.put(
+            f"/api/events/{event_id}",
+            json=_valid_event_payload(title="Hijacked"),
+            headers={"X-CSRFToken": token_b},
+        ).status_code
+        == 404
     )
     assert (
         client_b.delete(
             f"/api/events/{event_id}",
             headers={"X-CSRFToken": token_b},
         ).status_code
-        == 403
+        == 404
     )
 
-    # User B HTML access -> 403 Forbidden
-    assert client_b.get(f"/events/{event_id}").status_code == 403
-    assert client_b.get(f"/events/{event_id}/edit").status_code == 403
+    # User B HTML access -> 404 Not Found
+    assert client_b.get(f"/events/{event_id}").status_code == 404
+    assert client_b.get(f"/events/{event_id}/edit").status_code == 404
     assert (
         client_b.post(
             f"/events/{event_id}/delete",
             data={"csrf_token": token_b},
         ).status_code
-        == 403
+        == 404
     )
 
     # Invalid UUID -> 404
@@ -402,3 +410,216 @@ def test_html_event_crud_workflow(client):
     assert del_resp.status_code == 200
     assert "Event deleted." in del_resp.get_data(as_text=True)
     assert "No events yet" in del_resp.get_data(as_text=True)
+
+
+def test_dashboard_groups_budgets_by_currency_without_mixing(client):
+    _, token = _register_and_get_csrf(client, email="currencies@example.com")
+
+    for title, currency, amount, offset in (
+        ("US Summit", "USD", "1500.00", 10),
+        ("US Workshop", "USD", "500.00", 12),
+        ("Berlin Gala", "EUR", "2500.00", 14),
+    ):
+        resp = client.post(
+            "/api/events",
+            json=_valid_event_payload(
+                title=title,
+                currency=currency,
+                budget_total=amount,
+                event_date=_future_date_str(offset),
+            ),
+            headers={"X-CSRFToken": token},
+        )
+        assert resp.status_code == 201
+
+    dash_html = client.get("/dashboard").get_data(as_text=True)
+    assert "USD $2,000.00" in dash_html
+    assert "EUR €2,500.00" in dash_html
+    assert "4,500.00" not in dash_html
+
+
+def test_past_event_can_be_edited_while_new_past_event_is_rejected(app, client):
+    user_id, token = _register_and_get_csrf(client, email="past@example.com")
+    owner_uuid = uuid.UUID(user_id)
+
+    # Creating a new past event via API or HTML is still rejected
+    past_date = (datetime.now(timezone.utc) - timedelta(days=5)).strftime("%Y-%m-%d")
+    assert (
+        client.post(
+            "/api/events",
+            json=_valid_event_payload(event_date=past_date),
+            headers={"X-CSRFToken": token},
+        ).status_code
+        == 422
+    )
+
+    new_page = client.get("/events/new")
+    new_csrf = extract_csrf_token(new_page.get_data(as_text=True))
+    html_past_create = client.post(
+        "/events/new",
+        data={
+            "csrf_token": new_csrf,
+            "title": "Blocked Past Event",
+            "event_type": "conference",
+            "timezone": "UTC",
+            "event_date": past_date,
+            "start_time": "10:00",
+            "end_time": "12:00",
+            "location": "Old Hall",
+            "guest_count": "20",
+            "budget_total": "1000.00",
+            "currency": "USD",
+        },
+    )
+    assert html_past_create.status_code == 200
+    assert "must be in the future" in html_past_create.get_data(as_text=True)
+
+    # Existing past event in DB can be edited via PATCH, PUT, and HTML edit
+    past_start = datetime.now(timezone.utc) - timedelta(days=10)
+    past_end = past_start + timedelta(hours=3)
+    with app.app_context():
+        past_event = Event(
+            owner_user_id=owner_uuid,
+            title="Past Retro Event",
+            description="Initial notes",
+            event_type="workshop",
+            start_at=past_start,
+            end_at=past_end,
+            timezone="UTC",
+            location="Archive Room",
+            guest_count=25,
+            budget_total=Decimal("800.00"),
+            currency="USD",
+        )
+        db.session.add(past_event)
+        db.session.commit()
+        past_id = str(past_event.id)
+
+    # PATCH on past event succeeds
+    patch_resp = client.patch(
+        f"/api/events/{past_id}",
+        json={"description": "Post-event summary added", "guest_count": 30},
+        headers={"X-CSRFToken": token},
+    )
+    assert patch_resp.status_code == 200
+    assert patch_resp.get_json()["data"]["event"]["guest_count"] == 30
+
+    # PUT on past event still rejects end_at <= start_at
+    bad_put = client.put(
+        f"/api/events/{past_id}",
+        json={
+            "title": "Past Retro Event",
+            "event_type": "workshop",
+            "event_date": past_start.strftime("%Y-%m-%d"),
+            "start_time": "15:00",
+            "end_time": "13:00",
+            "timezone": "UTC",
+            "location": "Archive Room",
+            "guest_count": 30,
+            "budget_total": "800.00",
+            "currency": "USD",
+        },
+        headers={"X-CSRFToken": token},
+    )
+    assert bad_put.status_code == 422
+
+    # HTML edit on past event succeeds
+    edit_page = client.get(f"/events/{past_id}/edit")
+    assert edit_page.status_code == 200
+    edit_csrf = extract_csrf_token(edit_page.get_data(as_text=True))
+    edit_resp = client.post(
+        f"/events/{past_id}/edit",
+        data={
+            "csrf_token": edit_csrf,
+            "title": "Past Retro Event Updated",
+            "event_type": "workshop",
+            "timezone": "UTC",
+            "event_date": past_start.strftime("%Y-%m-%d"),
+            "end_date": past_end.strftime("%Y-%m-%d"),
+            "start_time": past_start.strftime("%H:%M"),
+            "end_time": past_end.strftime("%H:%M"),
+            "location": "Archive Room",
+            "guest_count": "35",
+            "budget_total": "950.00",
+            "currency": "USD",
+            "description": "Updated via HTML",
+        },
+        follow_redirects=True,
+    )
+    assert edit_resp.status_code == 200
+    assert "Past Retro Event Updated" in edit_resp.get_data(as_text=True)
+
+
+def test_multiday_event_edit_preserves_dates_timezone_and_duration(client):
+    _, token = _register_and_get_csrf(client, email="multiday@example.com")
+
+    start_date = _future_date_str(30)
+    end_date = _future_date_str(32)
+    create_resp = client.post(
+        "/api/events",
+        json={
+            "title": "Three-Day Global Retreat",
+            "description": "Original multi-day agenda.",
+            "event_type": "conference",
+            "event_date": start_date,
+            "end_date": end_date,
+            "start_time": "10:00",
+            "end_time": "16:30",
+            "timezone": "America/New_York",
+            "location": "Mountain Lodge",
+            "guest_count": 85,
+            "budget_total": "24000.00",
+            "currency": "USD",
+        },
+        headers={"X-CSRFToken": token},
+    )
+    assert create_resp.status_code == 201
+    created = create_resp.get_json()["data"]["event"]
+    event_id = created["id"]
+    original_duration = created["duration_minutes"]
+    assert created["event_date"] == start_date
+    assert created["end_date"] == end_date
+    assert original_duration >= 2880  # >= 48 hours
+
+    # Open edit page and confirm dates, times, and timezone are prefilled
+    edit_page = client.get(f"/events/{event_id}/edit")
+    assert edit_page.status_code == 200
+    edit_html = edit_page.get_data(as_text=True)
+    assert f'value="{start_date}"' in edit_html
+    assert f'value="{end_date}"' in edit_html
+    assert 'value="10:00"' in edit_html
+    assert 'value="16:30"' in edit_html
+    assert '<option value="America/New_York" selected>' in edit_html
+
+    # Submit form without changing dates/times/timezone (updating only description)
+    edit_csrf = extract_csrf_token(edit_html)
+    save_resp = client.post(
+        f"/events/{event_id}/edit",
+        data={
+            "csrf_token": edit_csrf,
+            "title": "Three-Day Global Retreat",
+            "event_type": "conference",
+            "timezone": "America/New_York",
+            "event_date": start_date,
+            "end_date": end_date,
+            "start_time": "10:00",
+            "end_time": "16:30",
+            "duration_minutes": "",
+            "location": "Mountain Lodge",
+            "guest_count": "85",
+            "budget_total": "24000.00",
+            "currency": "USD",
+            "description": "Updated description only.",
+        },
+        follow_redirects=True,
+    )
+    assert save_resp.status_code == 200
+    assert "Event updated successfully." in save_resp.get_data(as_text=True)
+
+    # Confirm start_at, end_at, timezone, and duration_minutes are unchanged
+    after = client.get(f"/api/events/{event_id}").get_json()["data"]["event"]
+    assert after["start_at"] == created["start_at"]
+    assert after["end_at"] == created["end_at"]
+    assert after["timezone"] == "America/New_York"
+    assert after["duration_minutes"] == original_duration
+    assert after["description"] == "Updated description only."

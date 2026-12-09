@@ -12,6 +12,32 @@ All notable documentation, architecture, database, and implementation changes to
 
 ---
 
+## [0.4.1] - 2026-12-09 (Phase 2 Bug Fixes — Currency Grouping, Past/Multi-Day Edits & 404 Scoping)
+
+### Added
+- Added `end_date` field support across `EventCreateInput`, `EventUpdateInput`, `EventPatchInput`, `Event.to_dict()`, and `app/templates/events/form.html` for accurate multi-day event editing.
+- Added `EventUpdateInput` (`_require_future_start = False`) in `app/schemas/event.py` so existing past events can be edited while preserving future-date validation for newly created events and `end_at > start_at` checks on all edits.
+- Added regression tests in `tests/test_events.py` for mixed-currency dashboard grouping, past-event editing vs. new-event rejection, multi-day timezone/duration preservation, and `404` ownership responses (total: 36 passing tests).
+
+### Modified
+- Updated `dashboard()` (`app/routes/web.py`) and `app/templates/dashboard/index.html` to group budget totals by currency with matching symbols/codes instead of summing across distinct currencies, and to display multi-day date/time ranges cleanly on cards and `app/templates/events/detail.html`.
+- Updated `app/services/event_service.py`, `app/routes/api_v1.py`, and `app/routes/web.py` so missing or unowned events consistently return `404` on both API and HTML endpoints.
+- Updated `docs/TASK_TRACKER.md` (`P2-02`, `P2-03`).
+
+### Fixed
+- Fixed mixed-currency budget summation bug on the Event Dashboard.
+- Fixed blocked edits on existing past events while retaining future-start enforcement on creation.
+- Fixed multi-day event editing silently truncating event duration when saving unchanged dates/times.
+- Fixed inconsistent `403` vs `404` responses leaking UUID existence across user boundaries.
+
+### Database Changes
+- *None (existing `events` table and migrations preserved).*
+
+### Removed
+- *None.*
+
+---
+
 ## [0.4.0] - 2026-12-09 (Phase 2 — Event Management & Core REST APIs)
 
 ### Added

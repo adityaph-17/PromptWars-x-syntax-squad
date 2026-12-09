@@ -26,8 +26,20 @@
     <p class="event-stat-value">{{ stats.total_guests }}</p>
   </article>
   <article class="event-stat-card">
-    <p class="event-stat-label">Planned Budget Pool</p>
-    <p class="event-stat-value">${{ stats.total_budget }}</p>
+    <p class="event-stat-label">Budgets by Currency</p>
+    {% if stats.budget_totals %}
+      {% if stats.budget_totals|length == 1 %}
+        <p class="event-stat-value">{{ stats.budget_totals[0].display }}</p>
+      {% else %}
+        <div class="currency-totals-list">
+          {% for entry in stats.budget_totals %}
+            <p class="currency-total-line">{{ entry.display }}</p>
+          {% endfor %}
+        </div>
+      {% endif %}
+    {% else %}
+      <p class="event-stat-value">&mdash;</p>
+    {% endif %}
   </article>
 </section>
 
@@ -49,7 +61,13 @@
           <dl class="event-meta-list">
             <div class="event-meta-item">
               <dt>Date &amp; Time</dt>
-              <dd>{{ local_start.strftime('%b %d, %Y') }} &middot; {{ local_start.strftime('%H:%M') }}&ndash;{{ local_end.strftime('%H:%M') }}</dd>
+              <dd>
+                {% if local_start.date() == local_end.date() %}
+                  {{ local_start.strftime('%b %d, %Y') }} &middot; {{ local_start.strftime('%H:%M') }}&ndash;{{ local_end.strftime('%H:%M') }}
+                {% else %}
+                  {{ local_start.strftime('%b %d %H:%M') }} &ndash; {{ local_end.strftime('%b %d, %Y %H:%M') }}
+                {% endif %}
+              </dd>
             </div>
             <div class="event-meta-item">
               <dt>Location</dt>

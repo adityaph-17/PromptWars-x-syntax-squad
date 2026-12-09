@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict
 from decimal import Decimal
 from zoneinfo import available_timezones
 
@@ -25,7 +26,12 @@ from app.schemas.auth import (
     RegisterInput,
     format_pydantic_errors,
 )
-from app.schemas.event import EVENT_TYPE_LABELS, EVENT_TYPES, EventCreateInput
+from app.schemas.event import (
+    EVENT_TYPE_LABELS,
+    EVENT_TYPES,
+    EventCreateInput,
+    EventUpdateInput,
+)
 from app.security.decorators import (
     anonymous_only,
     is_safe_redirect_url,
@@ -247,6 +253,22 @@ def logout():
     return redirect(url_for("web.login"))
 
 
+_CURRENCY_SYMBOLS: dict[str, str] = {
+    "USD": "$",
+    "EUR": "€",
+    "GBP": "£",
+    "INR": "₹",
+    "JPY": "¥",
+    "CAD": "CA$",
+    "AUD": "A$",
+}
+
+
+def _format_currency_total(currency_code: str, amount: Decimal) -> str:
+    symbol = _CURRENCY_SYMBOLS.get(currency_code, "")
+    return f"{currency_code} {symbol}{amount:,.2f}"
+
+
 @web_bp.get("/dashboard")
 @login_required
 def dashboard():
@@ -254,11 +276,24 @@ def dashboard():
     user = load_current_user()
     events = list_user_events(user.id)
     total_guests = sum(event.guest_count for event in events)
-    total_budget = sum((Decimal(event.budget_total) for event in events), Decimal("0.00"))
+
+    totals_by_currency: dict[str, Decimal] = defaultdict(lambda: Decimal("0.00"))
+    for event in events:
+        totals_by_currency[event.currency] += Decimal(event.budget_total)
+
+    budget_totals = [
+        {
+            "currency": code,
+            "amount": f"{amount:.2f}",
+            "display": _format_currency_total(code, amount),
+        }
+        for code, amount in sorted(totals_by_currency.items())
+    ]
+
     stats = {
         "event_count": len(events),
         "total_guests": total_guests,
-        "total_budget": f"{total_budget:,.2f}",
+        "budget_totals": budget_totals,
     }
     return render_template(
         "dashboard/index.html",
@@ -279,10 +314,8 @@ def events_list():
 def _load_owned_event_for_html(event_id: str, user_id):
     try:
         return get_user_event(event_id, user_id)
-    except EventNotFoundError:
+    except (EventNotFoundError, EventPermissionError):
         abort(404)
-    except EventPermissionError:
-        abort(403)
 
 
 def _extract_event_form_data(form) -> dict[str, str]:
@@ -291,6 +324,7 @@ def _extract_event_form_data(form) -> dict[str, str]:
         "description": form.get("description", "").strip(),
         "event_type": form.get("event_type", "conference").strip(),
         "event_date": form.get("event_date", "").strip(),
+        "end_date": form.get("end_date", "").strip(),
         "start_time": form.get("start_time", "").strip(),
         "end_time": form.get("end_time", "").strip(),
         "duration_minutes": form.get("duration_minutes", "").strip(),
@@ -313,6 +347,7 @@ def event_new():
         "description": "",
         "event_type": "conference",
         "event_date": "",
+        "end_date": "",
         "start_time": "",
         "end_time": "",
         "duration_minutes": "",
@@ -331,6 +366,7 @@ def event_new():
                 description=form_data["description"],
                 event_type=form_data["event_type"],
                 event_date=form_data["event_date"] or None,
+                end_date=form_data["end_date"] or None,
                 start_time=form_data["start_time"] or None,
                 end_time=form_data["end_time"] or None,
                 duration_minutes=form_data["duration_minutes"] or None,
@@ -378,7 +414,7 @@ def event_detail(event_id: str):
 @web_bp.route("/events/<string:event_id>/edit", methods=["GET", "POST"])
 @login_required
 def event_edit(event_id: str):
-    """Edit an owned event."""
+    """Edit an owned event (supports past and multi-day events)."""
     user = load_current_user()
     event = _load_owned_event_for_html(event_id, user.id)
     form_errors: dict[str, str] = {}
@@ -390,6 +426,7 @@ def event_edit(event_id: str):
         "description": event.description,
         "event_type": event.event_type,
         "event_date": local_start.strftime("%Y-%m-%d"),
+        "end_date": local_end.strftime("%Y-%m-%d"),
         "start_time": local_start.strftime("%H:%M"),
         "end_time": local_end.strftime("%H:%M"),
         "duration_minutes": "",
@@ -403,11 +440,12 @@ def event_edit(event_id: str):
     if request.method == "POST":
         form_data = _extract_event_form_data(request.form)
         try:
-            payload = EventCreateInput(
+            payload = EventUpdateInput(
                 title=form_data["title"],
                 description=form_data["description"],
                 event_type=form_data["event_type"],
                 event_date=form_data["event_date"] or None,
+                end_date=form_data["end_date"] or None,
                 start_time=form_data["start_time"] or None,
                 end_time=form_data["end_time"] or None,
                 duration_minutes=form_data["duration_minutes"] or None,

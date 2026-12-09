@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
 from app.models.event import Event
-from app.schemas.event import EventCreateInput, EventPatchInput
+from app.schemas.event import EventCreateInput, EventPatchInput, EventUpdateInput
 
 
 class EventError(Exception):
@@ -40,18 +40,15 @@ def list_user_events(user_id: uuid.UUID) -> list[Event]:
 
 
 def get_user_event(event_id: str, user_id: uuid.UUID) -> Event:
-    """Fetch an event and enforce strict owner authorization."""
+    """Fetch an event owned by user_id; return 404 semantics if missing or unowned."""
     try:
         event_uuid = uuid.UUID(str(event_id))
     except ValueError as exc:
         raise EventNotFoundError("Event not found.") from exc
 
     event = db.session.get(Event, event_uuid)
-    if event is None:
+    if event is None or event.owner_user_id != user_id:
         raise EventNotFoundError("Event not found.")
-
-    if event.owner_user_id != user_id:
-        raise EventPermissionError("You do not have permission to access this event.")
 
     return event
 
@@ -107,7 +104,7 @@ def create_event(user_id: uuid.UUID, payload: EventCreateInput) -> Event:
     return event
 
 
-def merge_patch_with_event(event: Event, patch: EventPatchInput) -> EventCreateInput:
+def merge_patch_with_event(event: Event, patch: EventPatchInput) -> EventUpdateInput:
     """Merge partial PATCH fields onto an existing event and run full validation."""
     raw_patch = patch.model_dump(exclude_unset=True)
     merged: dict[str, Any] = {
@@ -123,7 +120,7 @@ def merge_patch_with_event(event: Event, patch: EventPatchInput) -> EventCreateI
 
     has_date_fields = any(
         key in raw_patch
-        for key in ("event_date", "start_time", "end_time", "duration_minutes")
+        for key in ("event_date", "end_date", "start_time", "end_time", "duration_minutes")
     )
     has_iso_fields = any(key in raw_patch for key in ("start_at", "end_at"))
 
@@ -139,6 +136,7 @@ def merge_patch_with_event(event: Event, patch: EventPatchInput) -> EventCreateI
         local_start = event.local_start
         local_end = event.local_end
         merged["event_date"] = raw_patch.get("event_date", local_start.date())
+        merged["end_date"] = raw_patch.get("end_date", local_end.date())
         merged["start_time"] = raw_patch.get("start_time", local_start.time().replace(tzinfo=None))
         if "end_time" in raw_patch:
             merged["end_time"] = raw_patch["end_time"]
@@ -150,7 +148,7 @@ def merge_patch_with_event(event: Event, patch: EventPatchInput) -> EventCreateI
         merged["start_at"] = event.start_at
         merged["end_at"] = event.end_at
 
-    return EventCreateInput(**merged)
+    return EventUpdateInput(**merged)
 
 
 def update_event(
@@ -160,7 +158,7 @@ def update_event(
 ) -> Event:
     """Update an owned event atomically."""
     if event.owner_user_id != user_id:
-        raise EventPermissionError("You do not have permission to modify this event.")
+        raise EventNotFoundError("Event not found.")
 
     _ensure_not_duplicate(
         user_id,
@@ -194,7 +192,7 @@ def update_event(
 def delete_event(event: Event, user_id: uuid.UUID) -> None:
     """Delete an owned event inside a transaction."""
     if event.owner_user_id != user_id:
-        raise EventPermissionError("You do not have permission to delete this event.")
+        raise EventNotFoundError("Event not found.")
 
     db.session.delete(event)
     db.session.commit()

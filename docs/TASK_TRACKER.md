@@ -20,7 +20,7 @@
 |---|---|---|
 | **Phase 0** | Documentation, Requirements & Open Decisions | Blueprint complete (`P0-01`); stakeholder decisions `DEC-01`..`DEC-05` pending |
 | **Phase 1** | Foundation, GitHub, Flask, PostgreSQL, Migrations & Auth | **Completed** (local Git + `origin` remote configured, Flask factory, `run.py`, PostgreSQL `users`, Auth, Official Design System + Public Homepage + 6 Trust/Info Pages, 26 Pytest tests passing; remote push, branch protection & manual UI check pending) |
-| **Phase 2** | Event Management & REST APIs | **Completed** (`events` migration `01effa8bc910`, `/api/events` & `/api/v1/events` CRUD, Event Dashboard/Create/Detail/Edit/Delete UI, 33/33 Pytest tests passing; manual UI check pending) |
+| **Phase 2** | Event Management & REST APIs | **Completed** (`events` migration `01effa8bc910`, `/api/events` & `/api/v1/events` CRUD, currency-grouped dashboard, past/multi-day edit fixes, `404` ownership scoping, 36/36 Pytest tests passing; manual UI check pending) |
 | **Phase 3** | AI Integration & Three-Agent Workflow | Pending |
 | **Phase 4** | Rule-Based Validation & Correction System | Pending |
 | **Phase 5** | Frontend & Dashboard | Pending |
@@ -62,8 +62,8 @@
 | ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
 |---|---|---|---|---|---|---|---|
 | **P2-01** | Implement `events` SQLAlchemy model & migration with `NUMERIC(12, 2)`, `TIMESTAMPTZ`, `CHECK` constraints, and owner/date indexes | Critical | Phase 2 | Database Engineer | P1-03 | **Completed** | Verified `01effa8bc910_create_events_table.py`, `psql \d events`, and `test_event_database_check_constraints_enforced`. Note: Org ownership (`organization_id` + mutual-exclusivity `CHECK`) deferred to Phase 6 (`P6-01`) |
-| **P2-02** | Implement Pydantic schemas and `/api/events` (`/api/v1/events`) CRUD endpoints with ownership & input validation | Critical | Phase 2 | Backend Engineer | P1-04, P2-01 | **Completed** | Verified via `tests/test_events.py` (CRUD, validation, `409` duplicate check, `401` auth, `403` IDOR, `400` CSRF) |
-| **P2-03** | Build standardized REST JSON envelope, Event Dashboard, Create/Detail/Edit views, and Delete confirmation modal | High | Phase 2 | Backend + Frontend Engineer | P2-02 | **Completed** | Verified via `test_html_event_crud_workflow` and full `pytest` suite (`33 passed`); manual browser UI review pending |
+| **P2-02** | Implement Pydantic schemas and `/api/events` (`/api/v1/events`) CRUD endpoints with ownership & input validation | Critical | Phase 2 | Backend Engineer | P1-04, P2-01 | **Completed** | Verified via `tests/test_events.py` (CRUD, past-event edit vs new-event future check, multi-day `end_date`, `409` duplicate check, `401` auth, `404` ownership scoping, `400` CSRF) |
+| **P2-03** | Build standardized REST JSON envelope, Event Dashboard (currency-grouped budgets), Create/Detail/Edit views, and Delete confirmation modal | High | Phase 2 | Backend + Frontend Engineer | P2-02 | **Completed** | Verified via `test_html_event_crud_workflow`, multi-currency/past/multi-day regression tests, and full `pytest` suite (`36 passed`); manual browser UI review pending |
 
 ---
 

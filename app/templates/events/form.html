@@ -72,7 +72,7 @@
         <div class="form-grid-2">
           {{ form_field(
             'event_date',
-            'Event date',
+            'Start date',
             value=form_data.get('event_date', ''),
             type='date',
             required=true,
@@ -80,15 +80,25 @@
           ) }}
 
           {{ form_field(
-            'location',
-            'Location',
-            value=form_data.get('location', ''),
-            type='text',
-            required=true,
-            error=form_errors.get('location'),
-            placeholder='Grand Ballroom, Austin, TX'
+            'end_date',
+            'End date',
+            value=form_data.get('end_date', ''),
+            type='date',
+            required=false,
+            error=form_errors.get('end_date'),
+            help_text='Optional for single-day events; defaults to start date.'
           ) }}
         </div>
+
+        {{ form_field(
+          'location',
+          'Location',
+          value=form_data.get('location', ''),
+          type='text',
+          required=true,
+          error=form_errors.get('location'),
+          placeholder='Grand Ballroom, Austin, TX'
+        ) }}
 
         <div class="form-grid-2">
           {{ form_field(

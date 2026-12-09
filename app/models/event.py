@@ -142,6 +142,7 @@ class Event(db.Model):
             "description": self.description,
             "event_type": self.event_type,
             "event_date": local_start_dt.strftime("%Y-%m-%d"),
+            "end_date": local_end_dt.strftime("%Y-%m-%d"),
             "start_time": local_start_dt.strftime("%H:%M"),
             "end_time": local_end_dt.strftime("%H:%M"),
             "start_at": self.start_at.isoformat(),

@@ -41,11 +41,23 @@
       <dl class="event-meta-list">
         <div class="event-meta-item">
           <dt>Event Date</dt>
-          <dd>{{ local_start.strftime('%B %d, %Y') }}</dd>
+          <dd>
+            {% if local_start.date() == local_end.date() %}
+              {{ local_start.strftime('%B %d, %Y') }}
+            {% else %}
+              {{ local_start.strftime('%B %d, %Y') }} &ndash; {{ local_end.strftime('%B %d, %Y') }}
+            {% endif %}
+          </dd>
         </div>
         <div class="event-meta-item">
           <dt>Time Window</dt>
-          <dd>{{ local_start.strftime('%H:%M') }} &ndash; {{ local_end.strftime('%H:%M') }} ({{ event.timezone }})</dd>
+          <dd>
+            {% if local_start.date() == local_end.date() %}
+              {{ local_start.strftime('%H:%M') }} &ndash; {{ local_end.strftime('%H:%M') }} ({{ event.timezone }})
+            {% else %}
+              {{ local_start.strftime('%b %d %H:%M') }} &ndash; {{ local_end.strftime('%b %d %H:%M') }} ({{ event.timezone }})
+            {% endif %}
+          </dd>
         </div>
         <div class="event-meta-item">
           <dt>Duration</dt>

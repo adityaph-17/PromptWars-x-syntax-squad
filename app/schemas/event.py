@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
-from typing import Any
+from typing import Any, ClassVar
 from zoneinfo import ZoneInfo, available_timezones
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -60,9 +60,10 @@ def _parse_decimal_budget(value: Any) -> Decimal:
 
 
 class EventCreateInput(BaseModel):
-    """Validated payload for creating or fully replacing an event."""
+    """Validated payload for creating an event (requires future start date/time)."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
+    _require_future_start: ClassVar[bool] = True
 
     title: str = Field(min_length=2, max_length=200)
     description: str = Field(default="", max_length=5000)
@@ -75,6 +76,7 @@ class EventCreateInput(BaseModel):
 
     # Supported schedule inputs (either ISO start_at/end_at OR date + time/duration)
     event_date: date | None = None
+    end_date: date | None = None
     start_time: time | None = None
     end_time: time | None = None
     duration_minutes: int | None = None
@@ -166,7 +168,8 @@ class EventCreateInput(BaseModel):
             local_start = datetime.combine(self.event_date, self.start_time, tzinfo=tz)
             resolved_start = local_start.astimezone(timezone.utc)
             if self.end_time is not None:
-                local_end = datetime.combine(self.event_date, self.end_time, tzinfo=tz)
+                effective_end_date = self.end_date or self.event_date
+                local_end = datetime.combine(effective_end_date, self.end_time, tzinfo=tz)
                 resolved_end = local_end.astimezone(timezone.utc)
             elif self.duration_minutes is not None:
                 resolved_end = resolved_start + timedelta(minutes=self.duration_minutes)
@@ -178,7 +181,7 @@ class EventCreateInput(BaseModel):
             )
 
         now_utc = datetime.now(timezone.utc)
-        if resolved_start <= now_utc:
+        if self._require_future_start and resolved_start <= now_utc:
             raise ValueError("Event start date and time must be in the future.")
 
         if resolved_end <= resolved_start:
@@ -195,6 +198,12 @@ class EventCreateInput(BaseModel):
         return self
 
 
+class EventUpdateInput(EventCreateInput):
+    """Validated payload for editing an existing event (allows past start dates)."""
+
+    _require_future_start: ClassVar[bool] = False
+
+
 class EventPatchInput(BaseModel):
     """Partial update payload for PATCH /api/events/<id>."""
 
@@ -209,6 +218,7 @@ class EventPatchInput(BaseModel):
     budget_total: Decimal | None = None
     currency: str | None = None
     event_date: date | None = None
+    end_date: date | None = None
     start_time: time | None = None
     end_time: time | None = None
     duration_minutes: int | None = None

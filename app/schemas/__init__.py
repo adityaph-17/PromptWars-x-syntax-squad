@@ -12,6 +12,7 @@ from app.schemas.event import (
     EVENT_TYPES,
     EventCreateInput,
     EventPatchInput,
+    EventUpdateInput,
 )
 
 __all__ = [
@@ -19,6 +20,7 @@ __all__ = [
     "EVENT_TYPE_LABELS",
     "EventCreateInput",
     "EventPatchInput",
+    "EventUpdateInput",
     "LoginInput",
     "PasswordChangeInput",
     "ProfileUpdateInput",
