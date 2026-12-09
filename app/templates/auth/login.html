@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import button, form_field, password_field %}
+
+{% block title %}Sign In — Agent Trio{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+  <div class="auth-header">
+    <h1 class="page-title">Sign in to Agent Trio</h1>
+    <p class="page-subtitle">Access your workspace and account settings.</p>
+  </div>
+
+  <section class="card">
+    <div class="card-body">
+      <form class="form-stack" method="post" action="{{ url_for('web.login') }}" data-loading-form novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if next_url %}
+        <input type="hidden" name="next" value="{{ next_url }}">
+        {% endif %}
+
+        {{ form_field(
+          'email',
+          'Email address',
+          value=email_value or '',
+          type='email',
+          required=true,
+          error=form_errors.get('email'),
+          autocomplete='email',
+          placeholder='you@example.com'
+        ) }}
+
+        {{ password_field(
+          'password',
+          'Password',
+          required=true,
+          error=form_errors.get('password'),
+          autocomplete='current-password',
+          placeholder='Enter your password'
+        ) }}
+
+        {{ button('Sign in', type='submit', variant='primary', size='lg', block=true, loading=true) }}
+      </form>
+    </div>
+  </section>
+
+  <p class="auth-footer-note">
+    New to Agent Trio?
+    <a href="{{ url_for('web.register') }}">Create an account</a>
+  </p>
+</div>
+{% endblock %}

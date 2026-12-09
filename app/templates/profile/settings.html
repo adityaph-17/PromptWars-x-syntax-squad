@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import badge, button, form_field, password_field, select_field %}
+
+{% block title %}Profile &amp; Settings — Agent Trio{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Profile &amp; Settings</h1>
+    <p class="page-subtitle">Manage your account identity, timezone preference, and password.</p>
+  </div>
+  <div>
+    {{ badge('Account Active', variant='success') }}
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Account Profile</h2>
+        <p class="card-subtitle">Signed in as {{ user.email }}</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <form class="form-stack" method="post" action="{{ url_for('web.profile') }}" data-loading-form novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="update_profile">
+
+        {{ form_field(
+          'full_name',
+          'Full name',
+          value=user.full_name,
+          type='text',
+          required=true,
+          error=profile_errors.get('full_name'),
+          autocomplete='name'
+        ) }}
+
+        {{ select_field(
+          'timezone',
+          'Preferred timezone',
+          timezones,
+          selected=user.timezone,
+          required=true,
+          error=profile_errors.get('timezone')
+        ) }}
+
+        {{ button('Save profile changes', type='submit', variant='primary', size='md', loading=true) }}
+      </form>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Security &amp; Password</h2>
+        <p class="card-subtitle">Update your password regularly to keep your account secure.</p>
+      </div>
+    </div>
+    <div class="card-body">
+      <form class="form-stack" method="post" action="{{ url_for('web.profile') }}" data-loading-form novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="action" value="change_password">
+
+        {{ password_field(
+          'current_password',
+          'Current password',
+          required=true,
+          error=password_errors.get('current_password'),
+          autocomplete='current-password'
+        ) }}
+
+        {{ password_field(
+          'new_password',
+          'New password',
+          required=true,
+          error=password_errors.get('new_password'),
+          help_text='Minimum 8 characters with uppercase, lowercase, and a number.',
+          autocomplete='new-password'
+        ) }}
+
+        {{ password_field(
+          'confirm_new_password',
+          'Confirm new password',
+          required=true,
+          error=password_errors.get('confirm_new_password'),
+          autocomplete='new-password'
+        ) }}
+
+        {{ button('Update password', type='submit', variant='secondary', size='md', loading=true) }}
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

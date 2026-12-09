@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import button %}
+
+{% block title %}500 Server Error — Agent Trio{% endblock %}
+
+{% block content %}
+<section class="card error-card">
+  <span class="error-code">ERROR 500</span>
+  <h1 class="page-title">Something Went Wrong</h1>
+  <p class="page-subtitle">
+    An unexpected server error occurred. No partial data was saved. Please try again in a moment.
+  </p>
+  <div class="error-actions">
+    {% if current_user %}
+      {{ button('Return to Dashboard', href=url_for('web.dashboard'), variant='primary') }}
+    {% else %}
+      {{ button('Go to Sign In', href=url_for('web.login'), variant='primary') }}
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import button, form_field, password_field, select_field %}
+
+{% block title %}Create Account — Agent Trio{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+  <div class="auth-header">
+    <h1 class="page-title">Create your account</h1>
+    <p class="page-subtitle">Set up your Agent Trio workspace profile.</p>
+  </div>
+
+  <section class="card">
+    <div class="card-body">
+      <form class="form-stack" method="post" action="{{ url_for('web.register') }}" data-loading-form novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        {{ form_field(
+          'full_name',
+          'Full name',
+          value=form_data.get('full_name', ''),
+          type='text',
+          required=true,
+          error=form_errors.get('full_name'),
+          autocomplete='name',
+          placeholder='Alex Morgan'
+        ) }}
+
+        {{ form_field(
+          'email',
+          'Email address',
+          value=form_data.get('email', ''),
+          type='email',
+          required=true,
+          error=form_errors.get('email'),
+          autocomplete='email',
+          placeholder='alex@example.com'
+        ) }}
+
+        {{ select_field(
+          'timezone',
+          'Preferred timezone',
+          timezones,
+          selected=form_data.get('timezone', 'UTC'),
+          required=true,
+          error=form_errors.get('timezone'),
+          help_text='Used for future event schedules and deadlines.'
+        ) }}
+
+        {{ password_field(
+          'password',
+          'Password',
+          required=true,
+          error=form_errors.get('password'),
+          help_text='Minimum 8 characters with uppercase, lowercase, and a number.',
+          autocomplete='new-password',
+          placeholder='Create a strong password'
+        ) }}
+
+        {{ password_field(
+          'confirm_password',
+          'Confirm password',
+          required=true,
+          error=form_errors.get('confirm_password'),
+          autocomplete='new-password',
+          placeholder='Re-enter your password'
+        ) }}
+
+        {{ button('Create account', type='submit', variant='primary', size='lg', block=true, loading=true) }}
+      </form>
+    </div>
+  </section>
+
+  <p class="auth-footer-note">
+    Already have an account?
+    <a href="{{ url_for('web.login') }}">Sign in</a>
+  </p>
+</div>
+{% endblock %}

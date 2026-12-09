@@ -1,0 +1,67 @@
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="{{ url_for('web.dashboard') if current_user else url_for('web.login') }}">
+      <span class="brand-mark" aria-hidden="true">AT</span>
+      <span>Agent Trio</span>
+    </a>
+
+    <button
+      type="button"
+      class="nav-toggle"
+      data-nav-toggle
+      aria-expanded="false"
+      aria-controls="primary-navigation"
+      aria-label="Toggle navigation menu"
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <line x1="3" y1="6" x2="21" y2="6"></line>
+        <line x1="3" y1="12" x2="21" y2="12"></line>
+        <line x1="3" y1="18" x2="21" y2="18"></line>
+      </svg>
+    </button>
+
+    <nav id="primary-navigation" class="site-nav" aria-label="Primary navigation">
+      {% if current_user %}
+        <a
+          class="nav-link {{ 'is-active' if request.endpoint == 'web.dashboard' else '' }}"
+          href="{{ url_for('web.dashboard') }}"
+        >
+          Dashboard
+        </a>
+        <a
+          class="nav-link {{ 'is-active' if request.endpoint == 'web.profile' else '' }}"
+          href="{{ url_for('web.profile') }}"
+        >
+          Profile &amp; Settings
+        </a>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <form class="inline-form" method="post" action="{{ url_for('web.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button
+            type="submit"
+            class="btn btn-ghost btn-sm"
+            data-confirm-trigger
+            data-confirm-title="Sign out of Agent Trio"
+            data-confirm-message="Are you sure you want to end your current session?"
+            data-confirm-label="Sign out"
+          >
+            Sign out
+          </button>
+        </form>
+      {% else %}
+        <a
+          class="nav-link {{ 'is-active' if request.endpoint == 'web.login' else '' }}"
+          href="{{ url_for('web.login') }}"
+        >
+          Sign in
+        </a>
+        <a
+          class="btn btn-primary btn-sm"
+          href="{{ url_for('web.register') }}"
+        >
+          Create account
+        </a>
+      {% endif %}
+    </nav>
+  </div>
+</header>

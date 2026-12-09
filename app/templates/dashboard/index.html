@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import badge, button, empty_state %}
+
+{% block title %}Dashboard — Agent Trio{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Welcome, {{ user.full_name }}</h1>
+    <p class="page-subtitle">
+      Authenticated workspace &middot; Timezone: <strong>{{ user.timezone }}</strong>
+    </p>
+  </div>
+  <div>
+    {{ badge('Phase 1 Foundation Active', variant='success') }}
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Event Planning Workspace</h2>
+        <p class="card-subtitle">Core event creation and AI planning modules</p>
+      </div>
+      {{ badge('Coming in Phase 2+', variant='info') }}
+    </div>
+    <div class="card-body">
+      {{ empty_state(
+        'Event planning features are scheduled for upcoming phases',
+        'Phase 1 establishes secure authentication, PostgreSQL persistence, and the shared UI system. Event CRUD, three-agent orchestration (Mastermind, Workhorse, Devil\'s Advocate), and deterministic validation will be enabled in Phases 2–5.',
+        cta_label='Review Profile & Settings',
+        cta_href=url_for('web.profile')
+      ) }}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <div>
+        <h2 class="card-title">Upcoming System Capabilities</h2>
+        <p class="card-subtitle">Planned delivery sequence from PROJECT_PLAN.md</p>
+      </div>
+      {{ badge('Roadmap', variant='neutral') }}
+    </div>
+    <div class="card-body">
+      <ul class="roadmap-list">
+        <li class="roadmap-item">
+          <div>
+            <p class="roadmap-item-title">Phase 2 &mdash; Event Management &amp; REST APIs</p>
+            <p class="roadmap-item-desc">Create, edit, and manage event parameters, guest counts, and budgets.</p>
+          </div>
+          {{ badge('Planned', variant='neutral') }}
+        </li>
+        <li class="roadmap-item">
+          <div>
+            <p class="roadmap-item-title">Phase 3 &mdash; Three-Agent AI Workflow</p>
+            <p class="roadmap-item-desc">Provider-independent Mastermind, Workhorse, and Devil's Advocate orchestration.</p>
+          </div>
+          {{ badge('Planned', variant='neutral') }}
+        </li>
+        <li class="roadmap-item">
+          <div>
+            <p class="roadmap-item-title">Phase 4 &amp; 5 &mdash; Rule Validation &amp; Full Dashboard</p>
+            <p class="roadmap-item-desc">Deterministic math/schedule checks, max 3 correction loops, Chart.js analytics.</p>
+          </div>
+          {{ badge('Planned', variant='neutral') }}
+        </li>
+        <li class="roadmap-item">
+          <div>
+            <p class="roadmap-item-title">Phase 6 &mdash; Team Workspaces &amp; RBAC</p>
+            <p class="roadmap-item-desc">Organizations, Owner/Admin/Member roles, and task assignments.</p>
+          </div>
+          {{ badge('Planned', variant='neutral') }}
+        </li>
+      </ul>
+    </div>
+  </section>
+</div>
+{% endblock %}
