@@ -12,6 +12,17 @@ All notable documentation, architecture, database, and implementation changes to
 
 ---
 
+## [0.5.5] - 2026-12-09 (Tools & Prompts Documentation)
+
+### Added
+- Created `docs/TOOLS_USED.md` documenting verified programming languages, Flask/Python packages (`requirements.txt`), PostgreSQL databases/tables, Groq `openai/gpt-oss-120b` API setup, external font/Git services, and planned future tools separately.
+- Created `docs/PROMPTS_USED.md` documenting verified Phase 0–3 engineering, UI/UX, debugging, and reliability prompts alongside runtime system prompts (`mastermind_v1`, `workhorse_v1`, `devils_advocate_v1`).
+
+### Modified
+- Updated `docs/TASK_TRACKER.md` (`DOC-002`) and `docs/CHANGELOG.md`.
+
+---
+
 ## [0.5.4] - 2026-12-09 (Final Frontend Polish & Technical Jargon Removal)
 
 ### Added
