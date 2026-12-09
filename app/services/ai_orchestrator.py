@@ -10,7 +10,7 @@ from typing import Any, Callable, Mapping
 
 from flask import current_app
 from sqlalchemy import func
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.ai.agents import (
     DEVILS_ADVOCATE_AGENT,
@@ -100,7 +100,7 @@ def build_groq_client_from_config(
         timeout=float(cfg.get("GROQ_TIMEOUT", 60.0)),
         max_retries=int(cfg.get("GROQ_MAX_RETRIES", 3)),
         retry_max_wait_seconds=float(cfg.get("GROQ_MAX_RETRY_WAIT", 25.0)),
-        max_completion_tokens=int(cfg.get("GROQ_MAX_COMPLETION_TOKENS", 2200)),
+        max_completion_tokens=int(cfg.get("GROQ_MAX_COMPLETION_TOKENS", 4096)),
         client_factory=client_factory,
         sleep_fn=sleep_fn,
     )
@@ -147,9 +147,39 @@ def _pace_between_stages(
         client.sleep_fn(wait_s)
 
 
-def _create_initial_run(event: Event, user_id: uuid.UUID, ai_provider: str, ai_model: str) -> AgentRun:
+def _compute_run_lease_seconds(client: GroqClient) -> float:
+    """Compute conservative activity lease from timeout + bounded retry settings."""
+    stage_budget = (
+        ((client.max_retries + 1) * client.timeout)
+        + (client.max_retries * client.retry_max_wait_seconds)
+        + 120.0
+    )
+    return max(600.0, stage_budget)
+
+
+def _latest_run_activity(run: AgentRun) -> datetime | None:
+    """Return latest heartbeat timestamp from run start (or creation if pending) or stage logs."""
+    candidates: list[datetime] = []
+    base_ts = run.started_at or run.created_at
+    if base_ts is not None:
+        candidates.append(base_ts if base_ts.tzinfo else base_ts.replace(tzinfo=timezone.utc))
+    for log in run.logs:
+        if log.created_at is not None:
+            ts = log.created_at
+            candidates.append(ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc))
+    return max(candidates) if candidates else None
+
+
+def _create_initial_run(
+    event: Event,
+    user_id: uuid.UUID,
+    *,
+    ai_provider: str,
+    client: GroqClient,
+) -> AgentRun:
     now = datetime.now(timezone.utc)
-    stale_cutoff = now - timedelta(minutes=10)
+    lease_seconds = _compute_run_lease_seconds(client)
+    stale_cutoff = now - timedelta(seconds=lease_seconds)
 
     active_runs = (
         AgentRun.query.filter(
@@ -159,12 +189,12 @@ def _create_initial_run(event: Event, user_id: uuid.UUID, ai_provider: str, ai_m
         .all()
     )
     for active in active_runs:
-        ref_time = active.started_at or active.created_at
-        if ref_time is not None and ref_time < stale_cutoff:
-            # Recover abandoned run rows left by unexpected worker termination.
+        last_activity = _latest_run_activity(active)
+        if last_activity is not None and last_activity < stale_cutoff:
+            # Recover abandoned run rows left when no stage heartbeat occurred within lease window.
             active.status = "failed"
             active.current_stage = "failed"
-            active.error_message = "Previous execution exceeded runtime window and was closed."
+            active.error_message = "Previous execution exceeded lease window without progress and was closed."
             active.completed_at = now
         else:
             raise DuplicateAgentRunError(
@@ -179,7 +209,7 @@ def _create_initial_run(event: Event, user_id: uuid.UUID, ai_provider: str, ai_m
         status="running",
         current_stage="mastermind",
         ai_provider=ai_provider,
-        ai_model=ai_model or "unconfigured",
+        ai_model=client.model or "unconfigured",
         started_at=now,
     )
     db.session.add(run)
@@ -286,6 +316,73 @@ def _create_versioned_plan(
     return plan
 
 
+def _execute_agent_stage(
+    *,
+    run: AgentRun,
+    agent,
+    input_payload: dict[str, Any],
+    runner: Callable[[], tuple[dict[str, Any], AIInvocationResult[Any]]],
+    next_stage: str,
+    unexpected_error_message: str,
+) -> tuple[AIInvocationResult[Any] | None, AIError | None]:
+    """Execute one agent stage, persist its AgentLog, and advance or fail AgentRun."""
+    started = time.monotonic()
+    try:
+        _, result = runner()
+    except AIError as exc:
+        _record_stage_failure(
+            run=run,
+            agent_role=agent.definition.role,
+            execution_order=agent.definition.execution_order,
+            api_key_slot=agent.definition.api_key_slot,
+            prompt_version=agent.definition.prompt_version,
+            input_payload=input_payload,
+            error=exc,
+            latency_ms=int((time.monotonic() - started) * 1000),
+        )
+        return None, exc
+    except Exception as exc:
+        wrapped = AIProviderError(
+            f"Unexpected {agent.definition.display_name} error: {exc}",
+            user_message=unexpected_error_message,
+        )
+        _record_stage_failure(
+            run=run,
+            agent_role=agent.definition.role,
+            execution_order=agent.definition.execution_order,
+            api_key_slot=agent.definition.api_key_slot,
+            prompt_version=agent.definition.prompt_version,
+            input_payload=input_payload,
+            error=wrapped,
+            latency_ms=int((time.monotonic() - started) * 1000),
+        )
+        return None, wrapped
+
+    db.session.add(
+        AgentLog(
+            agent_run_id=run.id,
+            agent_role=agent.definition.role,
+            execution_order=agent.definition.execution_order,
+            api_key_slot=agent.definition.api_key_slot,
+            prompt_version=agent.definition.prompt_version,
+            status="success",
+            input_payload=input_payload,
+            output_payload=result.parsed.model_dump(mode="json"),
+            raw_response_excerpt=result.raw_excerpt,
+            latency_ms=result.latency_ms,
+            prompt_tokens=result.prompt_tokens,
+            completion_tokens=result.completion_tokens,
+            total_tokens=result.total_tokens,
+        )
+    )
+    run.prompt_tokens += result.prompt_tokens
+    run.completion_tokens += result.completion_tokens
+    run.total_tokens += result.total_tokens
+    run.current_stage = next_stage
+    db.session.commit()
+    return result, None
+
+
 def run_event_planning(
     event_id: str | uuid.UUID,
     user_id: uuid.UUID,
@@ -301,7 +398,7 @@ def run_event_planning(
     client = groq_client or build_groq_client_from_config(cfg)
     keys = dict(api_keys) if api_keys is not None else resolve_agent_api_keys(cfg)
 
-    run = _create_initial_run(event, user_id, ai_provider=ai_provider, ai_model=client.model)
+    run = _create_initial_run(event, user_id, ai_provider=ai_provider, client=client)
 
     if ai_provider != "groq":
         err = AIConfigurationError(
@@ -325,199 +422,71 @@ def run_event_planning(
     devils_agent = DevilsAdvocateAgent(client, keys.get("devils_advocate", ""))
 
     # Stage 1: Mastermind
-    mastermind_input = mastermind_agent.build_input(event)
-    t0 = time.monotonic()
-    try:
-        _, mastermind_res = mastermind_agent.run(event)
-    except AIError as exc:
-        _record_stage_failure(
-            run=run,
-            agent_role=MASTERMIND_AGENT.role,
-            execution_order=MASTERMIND_AGENT.execution_order,
-            api_key_slot=MASTERMIND_AGENT.api_key_slot,
-            prompt_version=MASTERMIND_AGENT.prompt_version,
-            input_payload=mastermind_input,
-            error=exc,
-            latency_ms=int((time.monotonic() - t0) * 1000),
-        )
-        return OrchestrationOutcome(run=run, plan=None, error=exc)
-    except Exception as exc:
-        wrapped = AIProviderError(
-            f"Unexpected Mastermind error: {exc}",
-            user_message="Mastermind encountered an unexpected error while planning.",
-        )
-        _record_stage_failure(
-            run=run,
-            agent_role=MASTERMIND_AGENT.role,
-            execution_order=MASTERMIND_AGENT.execution_order,
-            api_key_slot=MASTERMIND_AGENT.api_key_slot,
-            prompt_version=MASTERMIND_AGENT.prompt_version,
-            input_payload=mastermind_input,
-            error=wrapped,
-            latency_ms=int((time.monotonic() - t0) * 1000),
-        )
-        return OrchestrationOutcome(run=run, plan=None, error=wrapped)
-
-    db.session.add(
-        AgentLog(
-            agent_run_id=run.id,
-            agent_role=MASTERMIND_AGENT.role,
-            execution_order=MASTERMIND_AGENT.execution_order,
-            api_key_slot=MASTERMIND_AGENT.api_key_slot,
-            prompt_version=MASTERMIND_AGENT.prompt_version,
-            status="success",
-            input_payload=mastermind_input,
-            output_payload=mastermind_res.parsed.model_dump(mode="json"),
-            raw_response_excerpt=mastermind_res.raw_excerpt,
-            latency_ms=mastermind_res.latency_ms,
-            prompt_tokens=mastermind_res.prompt_tokens,
-            completion_tokens=mastermind_res.completion_tokens,
-            total_tokens=mastermind_res.total_tokens,
-        )
+    mastermind_res, stage_err = _execute_agent_stage(
+        run=run,
+        agent=mastermind_agent,
+        input_payload=mastermind_agent.build_input(event),
+        runner=lambda: mastermind_agent.run(event),
+        next_stage="workhorse",
+        unexpected_error_message="Mastermind encountered an unexpected error while planning.",
     )
-    run.prompt_tokens += mastermind_res.prompt_tokens
-    run.completion_tokens += mastermind_res.completion_tokens
-    run.total_tokens += mastermind_res.total_tokens
-    run.current_stage = "workhorse"
-    db.session.commit()
+    if stage_err is not None or mastermind_res is None:
+        return OrchestrationOutcome(run=run, plan=None, error=stage_err)
 
     _pace_between_stages(client, mastermind_res, min_required_tokens=3000)
 
     # Stage 2: Workhorse
-    workhorse_input = workhorse_agent.build_input(event, mastermind_res.parsed)
-    t1 = time.monotonic()
-    try:
-        _, workhorse_res = workhorse_agent.run(event, mastermind_res.parsed)
-    except AIError as exc:
-        _record_stage_failure(
-            run=run,
-            agent_role=WORKHORSE_AGENT.role,
-            execution_order=WORKHORSE_AGENT.execution_order,
-            api_key_slot=WORKHORSE_AGENT.api_key_slot,
-            prompt_version=WORKHORSE_AGENT.prompt_version,
-            input_payload=workhorse_input,
-            error=exc,
-            latency_ms=int((time.monotonic() - t1) * 1000),
-        )
-        return OrchestrationOutcome(run=run, plan=None, error=exc)
-    except Exception as exc:
-        wrapped = AIProviderError(
-            f"Unexpected Workhorse error: {exc}",
-            user_message="Workhorse encountered an unexpected error while generating the plan.",
-        )
-        _record_stage_failure(
-            run=run,
-            agent_role=WORKHORSE_AGENT.role,
-            execution_order=WORKHORSE_AGENT.execution_order,
-            api_key_slot=WORKHORSE_AGENT.api_key_slot,
-            prompt_version=WORKHORSE_AGENT.prompt_version,
-            input_payload=workhorse_input,
-            error=wrapped,
-            latency_ms=int((time.monotonic() - t1) * 1000),
-        )
-        return OrchestrationOutcome(run=run, plan=None, error=wrapped)
-
-    db.session.add(
-        AgentLog(
-            agent_run_id=run.id,
-            agent_role=WORKHORSE_AGENT.role,
-            execution_order=WORKHORSE_AGENT.execution_order,
-            api_key_slot=WORKHORSE_AGENT.api_key_slot,
-            prompt_version=WORKHORSE_AGENT.prompt_version,
-            status="success",
-            input_payload=workhorse_input,
-            output_payload=workhorse_res.parsed.model_dump(mode="json"),
-            raw_response_excerpt=workhorse_res.raw_excerpt,
-            latency_ms=workhorse_res.latency_ms,
-            prompt_tokens=workhorse_res.prompt_tokens,
-            completion_tokens=workhorse_res.completion_tokens,
-            total_tokens=workhorse_res.total_tokens,
-        )
+    workhorse_res, stage_err = _execute_agent_stage(
+        run=run,
+        agent=workhorse_agent,
+        input_payload=workhorse_agent.build_input(event, mastermind_res.parsed),
+        runner=lambda: workhorse_agent.run(event, mastermind_res.parsed),
+        next_stage="devils_advocate",
+        unexpected_error_message="Workhorse encountered an unexpected error while generating the plan.",
     )
-    run.prompt_tokens += workhorse_res.prompt_tokens
-    run.completion_tokens += workhorse_res.completion_tokens
-    run.total_tokens += workhorse_res.total_tokens
-    run.current_stage = "devils_advocate"
-    db.session.commit()
+    if stage_err is not None or workhorse_res is None:
+        return OrchestrationOutcome(run=run, plan=None, error=stage_err)
 
     _pace_between_stages(client, workhorse_res, min_required_tokens=3000)
 
     # Stage 3: Devil's Advocate
-    devils_input = devils_agent.build_input(
-        event,
-        mastermind_res.parsed,
-        workhorse_res.parsed,
-    )
-    t2 = time.monotonic()
-    try:
-        _, devils_res = devils_agent.run(
-            event,
-            mastermind_res.parsed,
-            workhorse_res.parsed,
-        )
-    except AIError as exc:
-        _record_stage_failure(
-            run=run,
-            agent_role=DEVILS_ADVOCATE_AGENT.role,
-            execution_order=DEVILS_ADVOCATE_AGENT.execution_order,
-            api_key_slot=DEVILS_ADVOCATE_AGENT.api_key_slot,
-            prompt_version=DEVILS_ADVOCATE_AGENT.prompt_version,
-            input_payload=devils_input,
-            error=exc,
-            latency_ms=int((time.monotonic() - t2) * 1000),
-        )
-        return OrchestrationOutcome(run=run, plan=None, error=exc)
-    except Exception as exc:
-        wrapped = AIProviderError(
-            f"Unexpected Devil's Advocate error: {exc}",
-            user_message="Devil's Advocate encountered an unexpected error during review.",
-        )
-        _record_stage_failure(
-            run=run,
-            agent_role=DEVILS_ADVOCATE_AGENT.role,
-            execution_order=DEVILS_ADVOCATE_AGENT.execution_order,
-            api_key_slot=DEVILS_ADVOCATE_AGENT.api_key_slot,
-            prompt_version=DEVILS_ADVOCATE_AGENT.prompt_version,
-            input_payload=devils_input,
-            error=wrapped,
-            latency_ms=int((time.monotonic() - t2) * 1000),
-        )
-        return OrchestrationOutcome(run=run, plan=None, error=wrapped)
-
-    db.session.add(
-        AgentLog(
-            agent_run_id=run.id,
-            agent_role=DEVILS_ADVOCATE_AGENT.role,
-            execution_order=DEVILS_ADVOCATE_AGENT.execution_order,
-            api_key_slot=DEVILS_ADVOCATE_AGENT.api_key_slot,
-            prompt_version=DEVILS_ADVOCATE_AGENT.prompt_version,
-            status="success",
-            input_payload=devils_input,
-            output_payload=devils_res.parsed.model_dump(mode="json"),
-            raw_response_excerpt=devils_res.raw_excerpt,
-            latency_ms=devils_res.latency_ms,
-            prompt_tokens=devils_res.prompt_tokens,
-            completion_tokens=devils_res.completion_tokens,
-            total_tokens=devils_res.total_tokens,
-        )
-    )
-    run.prompt_tokens += devils_res.prompt_tokens
-    run.completion_tokens += devils_res.completion_tokens
-    run.total_tokens += devils_res.total_tokens
-    run.current_stage = "saving"
-
-    plan = _create_versioned_plan(
-        event=event,
+    devils_res, stage_err = _execute_agent_stage(
         run=run,
-        user_id=user_id,
-        mastermind_output=mastermind_res.parsed,
-        workhorse_output=workhorse_res.parsed,
-        devils_advocate_output=devils_res.parsed,
+        agent=devils_agent,
+        input_payload=devils_agent.build_input(event, mastermind_res.parsed, workhorse_res.parsed),
+        runner=lambda: devils_agent.run(event, mastermind_res.parsed, workhorse_res.parsed),
+        next_stage="saving",
+        unexpected_error_message="Devil's Advocate encountered an unexpected error during review.",
     )
-    run.status = "completed"
-    run.current_stage = "completed"
-    run.completed_at = datetime.now(timezone.utc)
-    db.session.commit()
+    if stage_err is not None or devils_res is None:
+        return OrchestrationOutcome(run=run, plan=None, error=stage_err)
+
+    try:
+        plan = _create_versioned_plan(
+            event=event,
+            run=run,
+            user_id=user_id,
+            mastermind_output=mastermind_res.parsed,
+            workhorse_output=workhorse_res.parsed,
+            devils_advocate_output=devils_res.parsed,
+        )
+        run.status = "completed"
+        run.current_stage = "completed"
+        run.completed_at = datetime.now(timezone.utc)
+        db.session.commit()
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        err = AIProviderError(
+            f"Database error while saving generated plan for event {event.id}: {exc}",
+            user_message="Could not save the completed AI plan. Please retry.",
+        )
+        persisted_run = db.session.get(AgentRun, run.id) or run
+        persisted_run.status = "failed"
+        persisted_run.current_stage = "failed"
+        persisted_run.error_message = err.user_message
+        persisted_run.completed_at = datetime.now(timezone.utc)
+        db.session.commit()
+        return OrchestrationOutcome(run=persisted_run, plan=None, error=err)
 
     return OrchestrationOutcome(run=run, plan=plan, error=None)
 

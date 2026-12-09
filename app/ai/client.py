@@ -245,7 +245,11 @@ def _enforce_strict_schema_node(node: Any) -> Any:
     if not isinstance(node, dict):
         return node
 
-    updated = {key: _enforce_strict_schema_node(val) for key, val in node.items()}
+    updated = {
+        key: _enforce_strict_schema_node(val)
+        for key, val in node.items()
+        if key not in ("default", "title")
+    }
 
     if updated.get("type") == "object" or "properties" in updated:
         updated["type"] = "object"
@@ -309,7 +313,7 @@ class GroqClient:
         max_retries: int = 3,
         retry_backoff_seconds: float = 1.5,
         retry_max_wait_seconds: float = 25.0,
-        max_completion_tokens: int = 2200,
+        max_completion_tokens: int = 4096,
         client_factory: Callable[..., Any] | None = None,
         sleep_fn: Callable[[float], None] | None = None,
         jitter_fn: Callable[[float, float], float] | None = None,
@@ -343,7 +347,7 @@ class GroqClient:
 
         if retry_after is not None and retry_after > 0:
             jitter_pad = self._jitter(0.25, 0.85) if self.retry_backoff_seconds > 0 else 0.0
-            return min(self.retry_max_wait_seconds + 1.0, max(bounded_exp, retry_after + jitter_pad))
+            return min(self.retry_max_wait_seconds, max(bounded_exp, retry_after + jitter_pad))
 
         return bounded_exp
 
@@ -431,6 +435,20 @@ class GroqClient:
                     ),
                 ) from exc
             except groq.BadRequestError as exc:
+                body = getattr(exc, "body", None)
+                err_obj = body.get("error") if isinstance(body, Mapping) and isinstance(body.get("error"), Mapping) else (body if isinstance(body, Mapping) else {})
+                err_code = str(err_obj.get("code") or "").lower()
+                if err_code == "json_validate_failed" or "json_validate_failed" in str(exc).lower():
+                    failed_gen = err_obj.get("failed_generation")
+                    excerpt = _truncate_excerpt(str(failed_gen)) if failed_gen else None
+                    raise AIValidationError(
+                        f"Groq json_validate_failed for {schema_name}: {exc}",
+                        user_message=(
+                            "The AI agent failed strict JSON output validation on the provider. "
+                            "Please retry the run."
+                        ),
+                        raw_excerpt=excerpt,
+                    ) from exc
                 raise AIProviderError(
                     f"Groq rejected request payload for {schema_name}: {exc}",
                     user_message="The AI service rejected the planning request configuration.",

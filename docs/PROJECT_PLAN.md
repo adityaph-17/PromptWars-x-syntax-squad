@@ -583,7 +583,7 @@ GROQ_MODEL=openai/gpt-oss-120b
 GROQ_TIMEOUT=60
 GROQ_MAX_RETRIES=3
 GROQ_MAX_RETRY_WAIT=25
-GROQ_MAX_COMPLETION_TOKENS=2200
+GROQ_MAX_COMPLETION_TOKENS=4096
 
 # Optional / Future Background Jobs (Not required for initial synchronous MVP)
 REDIS_URL=

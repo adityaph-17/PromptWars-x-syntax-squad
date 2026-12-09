@@ -39,7 +39,10 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     app.config["LOG_LEVEL"] = os.getenv("LOG_LEVEL", app.config.get("LOG_LEVEL", "INFO"))
 
     # Populate AI settings from environment before test overrides
-    app.config["AI_PROVIDER"] = os.getenv("AI_PROVIDER", app.config.get("AI_PROVIDER", "groq")).strip().lower()
+    app.config["AI_PROVIDER"] = (
+        os.getenv("AI_PROVIDER", app.config.get("AI_PROVIDER", "groq")).strip().lower()
+        or "groq"
+    )
     app.config["GROQ_API_KEY_1"] = os.getenv("GROQ_API_KEY_1", app.config.get("GROQ_API_KEY_1", "")).strip()
     app.config["GROQ_API_KEY_2"] = os.getenv("GROQ_API_KEY_2", app.config.get("GROQ_API_KEY_2", "")).strip()
     app.config["GROQ_API_KEY_3"] = os.getenv("GROQ_API_KEY_3", app.config.get("GROQ_API_KEY_3", "")).strip()
@@ -60,10 +63,10 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
     except ValueError:
         app.config["GROQ_MAX_RETRY_WAIT"] = 25.0
     try:
-        raw_max_tokens = int(os.getenv("GROQ_MAX_COMPLETION_TOKENS", str(app.config.get("GROQ_MAX_COMPLETION_TOKENS", 2200))))
-        app.config["GROQ_MAX_COMPLETION_TOKENS"] = max(400, min(8192, raw_max_tokens))
+        raw_max_tokens = int(os.getenv("GROQ_MAX_COMPLETION_TOKENS", str(app.config.get("GROQ_MAX_COMPLETION_TOKENS", 4096))))
+        app.config["GROQ_MAX_COMPLETION_TOKENS"] = max(1024, min(8192, raw_max_tokens))
     except ValueError:
-        app.config["GROQ_MAX_COMPLETION_TOKENS"] = 2200
+        app.config["GROQ_MAX_COMPLETION_TOKENS"] = 4096
 
     if test_config:
         app.config.update(test_config)

@@ -12,6 +12,21 @@ All notable documentation, architecture, database, and implementation changes to
 
 ---
 
+## [0.5.2] - 2026-12-09 (Code Review Fixes — Schema Truncation, Lease Heartbeat, Retry Cap & Redaction)
+
+### Fixed
+- **Groq `json_validate_failed` & Completion Budget (`app/ai/client.py`, `app/config.py`, `app/__init__.py`, `.env.example`):**
+  - Raised default `GROQ_MAX_COMPLETION_TOKENS` from `2200` to `4096` (clamped `1024..8192`) because `openai/gpt-oss-120b` counts reasoning tokens within completion limits and live `Workhorse` logs reached `2,339` completion tokens.
+  - Mapped Groq `BadRequestError` `code: "json_validate_failed"` to `AIValidationError` (`validation_error`, capturing redacted `failed_generation` excerpt), and stripped `"default"` / `"title"` metadata in `_enforce_strict_schema_node()`.
+- **Heartbeat-Based Stale-Run Lease Recovery (`app/services/ai_orchestrator.py`):** Replaced the fixed 10-minute wall-clock timeout with `_compute_run_lease_seconds()` (derived dynamically from `GROQ_TIMEOUT`, `GROQ_MAX_RETRIES`, `GROQ_MAX_RETRY_WAIT`) and `_latest_run_activity()` checking latest stage `AgentLog.created_at` heartbeat so legitimate multi-stage runs cannot be closed prematurely. Wrapped final `EventPlan` persistence in `SQLAlchemyError` rollback/failure recovery and extracted `_execute_agent_stage()`.
+- **Strict Retry Ceiling (`app/ai/client.py`):** Clamped `_compute_backoff_delay()` strictly to `<= self.retry_max_wait_seconds` (removing the extra `+ 1.0` margin).
+- **Blank `.env` Fallback & Secret Redaction (`app/__init__.py`, `app/logging_config.py`):** Added `"groq"` fallback when `.env` defines an empty `AI_PROVIDER=`, added `Bearer` and JSON-quoted credential patterns to `redact_sensitive_text()`, and set `httpx`/`httpcore`/`groq` loggers to `WARNING`.
+
+### Added
+- Added 4 targeted code-review regression tests in `tests/test_ai_phase3.py` (`52/52` tests passing).
+
+---
+
 ## [0.5.1] - 2026-12-09 (Groq Rate-Limit Resilience & SaaS UI/UX Redesign)
 
 ### Added

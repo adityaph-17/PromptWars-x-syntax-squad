@@ -13,6 +13,7 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
+from app import create_app
 from app.ai import (
     AIAuthenticationError,
     AIConfigurationError,
@@ -24,6 +25,7 @@ from app.ai import (
     GroqClient,
     MastermindAgent,
     WorkhorseAgent,
+    build_strict_json_schema,
     extract_retry_after_from_exception,
     parse_duration_seconds,
 )
@@ -946,3 +948,154 @@ def test_stale_abandoned_run_recovers_cleanly(app, client, csrf_client, monkeypa
         old_run = db.session.get(AgentRun, abandoned_id)
         assert old_run.status == "failed"
         assert old_run.current_stage == "failed"
+
+
+def test_json_validate_failed_bad_request_maps_to_validation_error(app, client, csrf_client, monkeypatch):
+    # Ensure strict schema strips 'default' and 'title' metadata for Groq compatibility.
+    strict_schema = build_strict_json_schema(WorkhorseOutput)
+    assert "title" not in strict_schema
+    sched_props = strict_schema["$defs"]["WorkhorseScheduleItem"]["properties"]
+    assert "default" not in sched_props["notes"]
+
+    monkeypatch.setitem(app.config, "GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_1", "gsk_badreq_1")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_2", "gsk_badreq_2")
+    monkeypatch.setitem(app.config, "GROQ_API_KEY_3", "gsk_badreq_3")
+
+    req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    resp400 = httpx.Response(400, request=req)
+    bad_req = groq.BadRequestError(
+        "Error code: 400 - {'error': {'code': 'json_validate_failed'}}",
+        response=resp400,
+        body={
+            "error": {
+                "code": "json_validate_failed",
+                "failed_generation": '{"event_analysis":"truncated gsk_secret_999',
+            }
+        },
+    )
+
+    _install_mock_groq_sdk(
+        monkeypatch,
+        handlers_by_key={"gsk_badreq_1": lambda _: (_ for _ in ()).throw(bad_req)},
+    )
+
+    csrf_token = _register_and_login(client, csrf_client, email="jvf@example.com")
+    event = _create_sample_event(client, csrf_token)
+    resp = client.post(
+        f"/api/events/{event['id']}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert resp.status_code == 502
+    err = resp.get_json()["error"]
+    assert err["code"] == "AI_INVALID_OUTPUT"
+    log_entry = err["details"]["run"]["logs"][0]
+    assert log_entry["status"] == "validation_error"
+    assert "gsk_secret_999" not in (log_entry["raw_response_excerpt"] or "")
+    assert "gsk_[REDACTED]" in (log_entry["raw_response_excerpt"] or "")
+
+
+def test_retry_wait_never_exceeds_configured_max_wait(monkeypatch):
+    req = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
+    near_cap_resp = httpx.Response(429, request=req, headers={"retry-after": "24.8"})
+    near_cap_exc = groq.RateLimitError("Rate limit near cap", response=near_cap_resp, body=None)
+
+    sleeps: list[float] = []
+    attempts = {"count": 0}
+
+    def retry_once(_):
+        attempts["count"] += 1
+        if attempts["count"] == 1:
+            raise near_cap_exc
+        return _fake_groq_response(_sample_mastermind_dict())
+
+    _install_mock_groq_sdk(monkeypatch, handlers_by_key={"gsk_cap": retry_once})
+    client = GroqClient(
+        model="openai/gpt-oss-120b",
+        max_retries=2,
+        retry_backoff_seconds=1.5,
+        retry_max_wait_seconds=25.0,
+        sleep_fn=sleeps.append,
+        jitter_fn=lambda _lo, hi: hi,
+    )
+    client.generate_structured(
+        api_key="gsk_cap",
+        api_key_slot="GROQ_API_KEY_1",
+        schema_name="mastermind_output",
+        response_schema=MastermindOutput,
+        system_prompt="test",
+        user_payload={},
+    )
+    assert len(sleeps) == 1
+    assert sleeps[0] <= 25.0
+    assert sleeps[0] == pytest.approx(25.0)
+
+
+def test_active_stage_heartbeat_prevents_false_stale_recovery(app, client, csrf_client):
+    csrf_token = _register_and_login(client, csrf_client, email="heartbeat@example.com")
+    event = _create_sample_event(client, csrf_token)
+    event_id = uuid.UUID(event["id"])
+
+    with app.app_context():
+        ev = db.session.get(Event, event_id)
+        now = datetime.now(timezone.utc)
+        # Started 15m ago (older than 10m floor), but Stage 1 logged 30s ago -> still active.
+        active = AgentRun(
+            event_id=ev.id,
+            triggered_by_user_id=ev.owner_user_id,
+            status="running",
+            current_stage="workhorse",
+            ai_provider="groq",
+            ai_model="openai/gpt-oss-120b",
+            started_at=now - timedelta(minutes=15),
+        )
+        db.session.add(active)
+        db.session.flush()
+        db.session.add(
+            AgentLog(
+                agent_run_id=active.id,
+                agent_role="mastermind",
+                execution_order=1,
+                api_key_slot="GROQ_API_KEY_1",
+                prompt_version="mastermind_v1",
+                status="success",
+                input_payload={"event_id": str(ev.id)},
+                output_payload=_sample_mastermind_dict(),
+                created_at=now - timedelta(seconds=30),
+            )
+        )
+        db.session.commit()
+
+    resp = client.post(
+        f"/api/events/{event_id}/ai/runs",
+        headers={"X-CSRFToken": csrf_token},
+        json={},
+    )
+    assert resp.status_code == 409
+    assert resp.get_json()["error"]["code"] == "DUPLICATE_RUN"
+
+
+def test_env_overrides_and_bearer_json_secret_redaction(monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", "test-override-secret-key-at-least-32-chars")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://aditya@127.0.0.1:5432/agent_trio_test")
+    monkeypatch.setenv("AI_PROVIDER", "")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    monkeypatch.setenv("GROQ_TIMEOUT", "75")
+    monkeypatch.setenv("GROQ_MAX_RETRIES", "4")
+    monkeypatch.setenv("GROQ_MAX_RETRY_WAIT", "30")
+    monkeypatch.setenv("GROQ_MAX_COMPLETION_TOKENS", "4096")
+
+    created = create_app({"FLASK_ENV": "testing", "TESTING": True})
+    assert created.config["AI_PROVIDER"] == "groq"
+    assert created.config["GROQ_MODEL"] == "openai/gpt-oss-120b"
+    assert created.config["GROQ_TIMEOUT"] == 75.0
+    assert created.config["GROQ_MAX_RETRIES"] == 4
+    assert created.config["GROQ_MAX_RETRY_WAIT"] == 30.0
+    assert created.config["GROQ_MAX_COMPLETION_TOKENS"] == 4096
+
+    scrubbed = redact_sensitive_text('Authorization: Bearer super_secret_tok {"api_key": "abc123"}')
+    assert "super_secret_tok" not in scrubbed
+    assert "abc123" not in scrubbed
+    assert "[REDACTED]" in scrubbed
+    assert redact_sensitive_text("Bearer tok_xyz_123") == "Bearer [REDACTED]"

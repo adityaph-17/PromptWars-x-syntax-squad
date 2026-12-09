@@ -15,12 +15,19 @@ _SENSITIVE_PATTERN = re.compile(
     r"(password|passwd|secret|token|authorization|cookie|csrf|api_key|groq_api_key(?:_[123])?)\s*[:=]\s*[^\s,;]+",
     re.IGNORECASE,
 )
+_QUOTED_SENSITIVE_PATTERN = re.compile(
+    r'(["\'])(password|passwd|secret|token|authorization|cookie|csrf|api_key|groq_api_key(?:_[123])?)\1\s*:\s*(["\'])(?:(?!\3).)*\3',
+    re.IGNORECASE,
+)
+_BEARER_PATTERN = re.compile(r"\bBearer\s+[^\s,;\"']+", re.IGNORECASE)
 _GROQ_KEY_PATTERN = re.compile(r"gsk_[A-Za-z0-9_-]+")
 
 
 def redact_sensitive_text(message: str) -> str:
-    """Mask credential-like key/value pairs and Groq API keys from log strings."""
-    cleaned = _SENSITIVE_PATTERN.sub(r"\1=[REDACTED]", message)
+    """Mask credential-like key/value pairs, Bearer tokens, and Groq API keys."""
+    cleaned = _QUOTED_SENSITIVE_PATTERN.sub(r'\1\2\1: \3[REDACTED]\3', message)
+    cleaned = _BEARER_PATTERN.sub("Bearer [REDACTED]", cleaned)
+    cleaned = _SENSITIVE_PATTERN.sub(r"\1=[REDACTED]", cleaned)
     return _GROQ_KEY_PATTERN.sub("gsk_[REDACTED]", cleaned)
 
 
@@ -59,3 +66,7 @@ def configure_logging(app_logger: logging.Logger, level_name: str = "INFO") -> N
     app_logger.handlers.clear()
     app_logger.propagate = True
     app_logger.setLevel(numeric_level)
+
+    # Keep third-party HTTP client logs quiet so URLs/headers never spam logs.
+    for noisy_logger in ("httpx", "httpcore", "groq"):
+        logging.getLogger(noisy_logger).setLevel(logging.WARNING)
