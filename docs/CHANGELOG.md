@@ -21,7 +21,7 @@ All notable documentation, architecture, database, and implementation changes to
 - Added unit tests for `normalize_database_url()` and `run.py` export in `tests/test_app_startup.py` (total: 24 passing tests).
 
 ### Modified
-- Updated `README.md` to use `run.py` (`python run.py`, `flask --app run db upgrade`, `gunicorn run:app`).
+- Updated `README.md` and `run.py` docstring to use `python3 run.py` (`python3 run.py`, `flask --app run db upgrade`, `gunicorn run:app`).
 - Updated `migrations/env.py` `get_engine()` to prefer `db.engine` over deprecated `db.get_engine()`.
 
 ### Fixed

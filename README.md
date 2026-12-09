@@ -39,7 +39,7 @@ PromptWars-x-syntax-squad/
 ├── .gitignore                   # Excludes `.env`, `.venv/`, caches, and logs
 ├── pyproject.toml               # Pytest configuration
 ├── requirements.txt             # Pinned Python dependencies
-└── run.py                       # Unified entry point (`python run.py` & `gunicorn run:app`)
+└── run.py                       # Unified entry point (`python3 run.py` & `gunicorn run:app`)
 ```
 
 ---
@@ -82,7 +82,7 @@ flask --app run db upgrade
 
 ### 5. Run the Development Server
 ```bash
-python run.py
+python3 run.py
 ```
 Open `http://127.0.0.1:5000` in your browser.
 

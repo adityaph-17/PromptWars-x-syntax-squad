@@ -1,4 +1,4 @@
-"""Unified application entry point for development (`python run.py`) and WSGI (`gunicorn run:app`)."""
+"""Unified application entry point for development (`python3 run.py`) and WSGI (`gunicorn run:app`)."""
 
 from __future__ import annotations
 
