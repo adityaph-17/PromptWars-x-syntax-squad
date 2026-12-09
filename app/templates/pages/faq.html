@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import badge, button %}
+
+{% block title %}Help &amp; FAQ — Agent Trio{% endblock %}
+
+{% block content %}
+<div class="legal-shell" data-reveal>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Help Center &amp; FAQ</h1>
+      <p class="page-subtitle">Clear answers to common questions about Agent Trio.</p>
+    </div>
+    <div>
+      {{ badge('Quick Answers', variant='info') }}
+    </div>
+  </div>
+
+  <div class="faq-list">
+    <details class="faq-item" open>
+      <summary class="faq-question">What can I do in Agent Trio right now?</summary>
+      <p class="faq-answer">
+        You can create a personal account, sign in securely, inspect your workspace dashboard, and update your name, timezone, and password from Profile &amp; Settings. The full event-creation and three-planner studio is actively being built for upcoming releases.
+      </p>
+    </details>
+
+    <details class="faq-item">
+      <summary class="faq-question">Why does Agent Trio use three separate digital planners?</summary>
+      <p class="faq-answer">
+        Single-pass suggestions often miss constraints or miscalculate totals. Separating Strategy (Mastermind), Detailed Planning (Workhorse), and Critical Review (Devil's Advocate) catches gaps early and improves plan quality through up to three guided review cycles.
+      </p>
+    </details>
+
+    <details class="faq-item">
+      <summary class="faq-question">Are AI-generated budgets guaranteed vendor prices?</summary>
+      <p class="faq-answer">
+        No. Any budget figures suggested during planning are clearly labeled as estimates for guidance. You should always confirm live pricing directly with venues and vendors.
+      </p>
+    </details>
+
+    <details class="faq-item">
+      <summary class="faq-question">How does Agent Trio prevent impossible schedules or over-budget plans?</summary>
+      <p class="faq-answer">
+        Alongside Devil's Advocate review, built-in backend checks verify budget arithmetic, event date bounds, overlapping time slots, and guest capacity rules. Plans with unresolved critical issues are never marked verified.
+      </p>
+    </details>
+
+    <details class="faq-item">
+      <summary class="faq-question">How do I change my timezone or password?</summary>
+      <p class="faq-answer">
+        Sign in to your account and open <strong>Profile</strong> in the top navigation bar. From there, you can update your display name, preferred timezone, or password at any time.
+      </p>
+    </details>
+  </div>
+
+  <div class="royal-divider" aria-hidden="true"><span class="royal-divider-gem"></span></div>
+
+  <div class="hero-actions contact-actions">
+    {{ button('View Product Roadmap', href=url_for('web.roadmap'), variant='secondary', size='sm') }}
+    {{ button('Back to Home', href=url_for('web.index'), variant='outline', size='sm') }}
+  </div>
+</div>
+{% endblock %}

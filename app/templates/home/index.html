@@ -41,6 +41,7 @@
         </p>
       </div>
 
+      <div class="trio-showcase" data-reveal>
       <aside class="trio-diagram" aria-label="The Three-Planner Collaboration Preview">
         <div class="trio-diagram-header">
           <h2 class="trio-diagram-title">Your Planning Trio</h2>
@@ -77,6 +78,7 @@
           </div>
         </div>
       </aside>
+      </div>
     </div>
   </section>
 
@@ -96,7 +98,7 @@
         </p>
       </div>
 
-      <div class="grid grid-3">
+      <div class="grid grid-3" data-reveal>
         {{ agent_card(
           'Planner 01 · Strategy',
           'Mastermind',
@@ -145,7 +147,7 @@
         'Your personal account and profile settings are ready today. Collaborative event planning tools are rolling out across upcoming releases.'
       ) }}
 
-      <div class="grid grid-4">
+      <div class="grid grid-4" data-reveal>
         {{ feature_card(
           'Account & Profile',
           'Create your personal account, manage your profile and timezone, and keep your workspace secure.',
@@ -207,7 +209,7 @@
         'Every plan goes through collaborative review and automatic verification before reaching your dashboard.'
       ) }}
 
-      <div class="grid grid-3">
+      <div class="grid grid-3" data-reveal>
         <article class="step-card">
           <span class="step-number">1</span>
           <h3 class="step-title">Share Your Event Details</h3>
@@ -271,6 +273,12 @@
         </div>
 
         <div class="hero-actions contact-actions">
+          <a
+            class="btn btn-outline btn-md"
+            href="{{ url_for('web.faq') }}"
+          >
+            Help &amp; FAQ
+          </a>
           <a
             class="btn btn-outline btn-md"
             href="https://github.com/adityaph-17/PromptWars-x-syntax-squad"

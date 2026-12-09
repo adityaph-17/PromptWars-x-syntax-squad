@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import badge, button %}
+
+{% block title %}Cookie Policy — Agent Trio{% endblock %}
+
+{% block content %}
+<div class="legal-shell" data-reveal>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Cookie Policy</h1>
+      <p class="page-subtitle">Transparent details on the minimal cookies used by Agent Trio.</p>
+    </div>
+    <div>
+      {{ badge('Essential Cookies Only', variant='success') }}
+    </div>
+  </div>
+
+  <article class="legal-card">
+    <section class="legal-section">
+      <h2>1. Essential Cookies Only</h2>
+      <p>
+        Agent Trio uses strictly necessary cookies to operate authentication and protect your forms. We do <strong>not</strong> place advertising, behavioral profiling, or third-party analytics cookies on your device.
+      </p>
+    </section>
+
+    <section class="legal-section">
+      <h2>2. Cookies We Set</h2>
+      <ul>
+        <li><strong>Session Cookie (<code>agent_trio_session</code>):</strong> Keeps your authenticated session active across pages. Protected with <code>HttpOnly</code> and <code>SameSite=Lax</code> safeguards (and <code>Secure</code> over HTTPS in production).</li>
+        <li><strong>Form Security Token:</strong> Protects sign-in, registration, sign-out, and profile forms against cross-site request forgery.</li>
+      </ul>
+    </section>
+
+    <section class="legal-section">
+      <h2>3. Managing Cookies</h2>
+      <p>
+        You can clear or block cookies through your browser settings at any time. Please note that disabling essential session cookies will prevent you from signing in or saving account changes.
+      </p>
+    </section>
+
+    <div class="royal-divider" aria-hidden="true"><span class="royal-divider-gem"></span></div>
+
+    <div class="hero-actions contact-actions">
+      {{ button('Back to Home', href=url_for('web.index'), variant='secondary', size='sm') }}
+      {{ button('Privacy Policy', href=url_for('web.privacy'), variant='outline', size='sm') }}
+    </div>
+  </article>
+</div>
+{% endblock %}

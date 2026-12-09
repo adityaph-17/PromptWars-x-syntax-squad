@@ -135,11 +135,44 @@
     });
   }
 
+  function initScrollReveal() {
+    var items = document.querySelectorAll("[data-reveal]");
+    if (!items.length) return;
+
+    var reducedMotion =
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion || typeof IntersectionObserver === "undefined") {
+      items.forEach(function (el) {
+        el.classList.add("is-revealed");
+      });
+      return;
+    }
+
+    document.documentElement.classList.add("js-reveal");
+    var observer = new IntersectionObserver(
+      function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add("is-revealed");
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.1 }
+    );
+
+    items.forEach(function (el) {
+      observer.observe(el);
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initPasswordToggles();
     initMobileNav();
     initAlertDismiss();
     initLoadingForms();
     initConfirmModal();
+    initScrollReveal();
   });
 })();

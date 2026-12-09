@@ -12,13 +12,24 @@
       </div>
 
       <div>
-        <h3 class="footer-heading">Navigation</h3>
+        <h3 class="footer-heading">Explore</h3>
         <ul class="footer-links">
           <li><a href="{{ url_for('web.index') }}#home">Home</a></li>
           <li><a href="{{ url_for('web.index') }}#about">About</a></li>
           <li><a href="{{ url_for('web.index') }}#services">Services</a></li>
           <li><a href="{{ url_for('web.index') }}#how-it-works">How It Works</a></li>
-          <li><a href="{{ url_for('web.index') }}#contact">Contact</a></li>
+          <li><a href="{{ url_for('web.roadmap') }}">Roadmap</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h3 class="footer-heading">Trust &amp; Legal</h3>
+        <ul class="footer-links">
+          <li><a href="{{ url_for('web.terms') }}">Terms &amp; Conditions</a></li>
+          <li><a href="{{ url_for('web.privacy') }}">Privacy Policy</a></li>
+          <li><a href="{{ url_for('web.cookies') }}">Cookie Policy</a></li>
+          <li><a href="{{ url_for('web.security_page') }}">Security &amp; Trust</a></li>
+          <li><a href="{{ url_for('web.faq') }}">Help &amp; FAQ</a></li>
         </ul>
       </div>
 

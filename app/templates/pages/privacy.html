@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import badge, button %}
+
+{% block title %}Privacy Policy — Agent Trio{% endblock %}
+
+{% block content %}
+<div class="legal-shell" data-reveal>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Privacy Policy</h1>
+      <p class="page-subtitle">How Agent Trio collects, protects, and respects your personal information.</p>
+    </div>
+    <div>
+      {{ badge('Last Updated Dec 2026', variant='success') }}
+    </div>
+  </div>
+
+  <article class="legal-card">
+    <section class="legal-section">
+      <h2>1. Information We Collect</h2>
+      <p>When you create and use an Agent Trio account, we collect only the details needed to operate your workspace:</p>
+      <ul>
+        <li><strong>Account Details:</strong> Your full name, normalized email address, and preferred timezone.</li>
+        <li><strong>Security Credentials:</strong> Your password, stored exclusively in an irreversible salted cryptographic hash—never in plaintext.</li>
+        <li><strong>Essential Session Data:</strong> Signed session identifiers required to keep you securely signed in.</li>
+      </ul>
+    </section>
+
+    <section class="legal-section">
+      <h2>2. How We Use Your Information</h2>
+      <ul>
+        <li>To authenticate your account, personalize timezone preferences, and protect against unauthorized access.</li>
+        <li>To enforce security safeguards such as login rate limiting and form verification.</li>
+        <li>To support upcoming event planning and team collaboration tools when released.</li>
+      </ul>
+    </section>
+
+    <section class="legal-section">
+      <h2>3. No Selling of Personal Data</h2>
+      <p>
+        We never sell, rent, or trade your personal information to advertisers or data brokers. We do not use third-party advertising trackers.
+      </p>
+    </section>
+
+    <section class="legal-section">
+      <h2>4. Data Protection &amp; Logging Hygiene</h2>
+      <p>
+        Sensitive values such as passwords and security tokens are never written to application logs or browser consoles. Access to account settings is strictly restricted to your authenticated session.
+      </p>
+    </section>
+
+    <section class="legal-section">
+      <h2>5. Your Controls</h2>
+      <p>
+        You may update your display name, preferred timezone, and password at any time from your Profile &amp; Settings page once signed in.
+      </p>
+    </section>
+
+    <div class="royal-divider" aria-hidden="true"><span class="royal-divider-gem"></span></div>
+
+    <div class="hero-actions contact-actions">
+      {{ button('Cookie Policy', href=url_for('web.cookies'), variant='secondary', size='sm') }}
+      {{ button('Security & Trust', href=url_for('web.security_page'), variant='outline', size='sm') }}
+    </div>
+  </article>
+</div>
+{% endblock %}

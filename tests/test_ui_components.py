@@ -57,6 +57,36 @@ def test_public_homepage_sections_links_and_official_design_system(client, csrf_
     assert "/dashboard" in authed_html
 
 
+def test_informational_and_legal_pages_render_with_shared_design(client):
+    pages = [
+        ("/terms", "Terms &amp; Conditions"),
+        ("/privacy", "Privacy Policy"),
+        ("/cookies", "Cookie Policy"),
+        ("/security", "Security &amp; Trust"),
+        ("/faq", "Help Center &amp; FAQ"),
+        ("/roadmap", "Product Roadmap"),
+    ]
+    for path, heading in pages:
+        resp = client.get(path)
+        assert resp.status_code == 200
+        body = resp.get_data(as_text=True)
+        assert heading in body
+        assert "Agent Trio" in body
+        assert 'href="/terms"' in body
+        assert 'href="/privacy"' in body
+
+    reg_html = client.get("/register").get_data(as_text=True)
+    assert 'href="/terms"' in reg_html
+    assert 'href="/privacy"' in reg_html
+
+    js_text = client.get("/static/js/main.js").get_data(as_text=True)
+    assert "initScrollReveal" in js_text
+
+    css_text = client.get("/static/css/main.css").get_data(as_text=True)
+    assert "prefers-reduced-motion" in css_text
+    assert "trio-showcase" in css_text
+
+
 def test_login_and_register_render_accessible_password_toggle(client):
     css_resp = client.get("/static/css/main.css")
     assert css_resp.status_code == 200

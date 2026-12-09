@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import badge, button %}
+
+{% block title %}Product Roadmap — Agent Trio{% endblock %}
+
+{% block content %}
+<div class="legal-shell" data-reveal>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Product Roadmap</h1>
+      <p class="page-subtitle">An honest overview of what is live today and what is arriving next.</p>
+    </div>
+    <div>
+      {{ badge('Live & Upcoming', variant='info') }}
+    </div>
+  </div>
+
+  <article class="legal-card">
+    <ul class="roadmap-list">
+      <li class="roadmap-item">
+        <div>
+          <p class="roadmap-item-title">1. Personal Accounts, Profiles &amp; Brand Experience</p>
+          <p class="roadmap-item-desc">Public landing experience, secure registration, sign-in protection, timezone settings, and password management.</p>
+        </div>
+        {{ badge('Available Now', variant='success') }}
+      </li>
+      <li class="roadmap-item">
+        <div>
+          <p class="roadmap-item-title">2. Event Creation &amp; Workspace Management</p>
+          <p class="roadmap-item-desc">Create, edit, and organize personal events with guest counts, locations, dates, and total budget limits.</p>
+        </div>
+        {{ badge('Coming Next', variant='neutral') }}
+      </li>
+      <li class="roadmap-item">
+        <div>
+          <p class="roadmap-item-title">3. Three-Planner Collaboration Studio</p>
+          <p class="roadmap-item-desc">Mastermind, Workhorse, and Devil's Advocate collaborate with up to three guided refinement rounds.</p>
+        </div>
+        {{ badge('Planned', variant='neutral') }}
+      </li>
+      <li class="roadmap-item">
+        <div>
+          <p class="roadmap-item-title">4. Visual Budgets, Timelines &amp; Verification Reports</p>
+          <p class="roadmap-item-desc">Interactive category charts, conflict-free schedules, checklists, plan version comparisons, and verification badges.</p>
+        </div>
+        {{ badge('Planned', variant='neutral') }}
+      </li>
+      <li class="roadmap-item">
+        <div>
+          <p class="roadmap-item-title">5. Team Workspaces &amp; Task Assignments</p>
+          <p class="roadmap-item-desc">Shared organizations with Owner, Admin, and Member roles so event teams can collaborate together.</p>
+        </div>
+        {{ badge('Planned', variant='neutral') }}
+      </li>
+    </ul>
+
+    <div class="royal-divider" aria-hidden="true"><span class="royal-divider-gem"></span></div>
+
+    <div class="hero-actions contact-actions">
+      {% if current_user %}
+        {{ button('Go to Dashboard', href=url_for('web.dashboard'), variant='primary', size='sm') }}
+      {% else %}
+        {{ button('Create Account', href=url_for('web.register'), variant='primary', size='sm') }}
+      {% endif %}
+      {{ button('Help & FAQ', href=url_for('web.faq'), variant='secondary', size='sm') }}
+    </div>
+  </article>
+</div>
+{% endblock %}

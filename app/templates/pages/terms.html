@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import badge, button %}
+
+{% block title %}Terms &amp; Conditions — Agent Trio{% endblock %}
+
+{% block content %}
+<div class="legal-shell" data-reveal>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Terms &amp; Conditions</h1>
+      <p class="page-subtitle">Clear guidelines for using your Agent Trio account and planning workspace.</p>
+    </div>
+    <div>
+      {{ badge('Effective Dec 2026', variant='info') }}
+    </div>
+  </div>
+
+  <article class="legal-card">
+    <div class="legal-meta">
+      <span><strong>Applies to:</strong> Agent Trio Web Application</span>
+      <span>&middot;</span>
+      <span><strong>Status:</strong> Account Services Active</span>
+    </div>
+
+    <section class="legal-section">
+      <h2>1. Acceptance of Terms</h2>
+      <p>
+        By creating an account or accessing Agent Trio, you agree to these Terms &amp; Conditions. If you do not agree with any part of these terms, please discontinue use of the service.
+      </p>
+    </section>
+
+    <section class="legal-section">
+      <h2>2. Your Account &amp; Responsibilities</h2>
+      <ul>
+        <li>You must provide accurate registration details and keep your login credentials confidential.</li>
+        <li>You are responsible for activity that occurs under your account and should update your password immediately if unauthorized access is suspected.</li>
+        <li>Automated abuse, credential stuffing, or attempts to disrupt service availability are strictly prohibited.</li>
+      </ul>
+    </section>
+
+    <section class="legal-section">
+      <h2>3. Event Planning Estimates &amp; Verification</h2>
+      <p>
+        Upcoming collaborative planning features are designed to assist your organization and review process. Any AI-generated budget figures or resource suggestions are clearly labeled as estimates—not confirmed vendor quotes or binding contracts. Final bookings, contracts, and payments with external venues or vendors remain solely your responsibility.
+      </p>
+    </section>
+
+    <section class="legal-section">
+      <h2>4. Service Availability &amp; Updates</h2>
+      <p>
+        Agent Trio is actively evolving. Features labeled as <em>Coming Soon</em> are under development and may be introduced, refined, or adjusted over time without prior notice.
+      </p>
+    </section>
+
+    <section class="legal-section">
+      <h2>5. Limitation of Liability</h2>
+      <p>
+        Agent Trio is provided on an &ldquo;as-available&rdquo; basis. To the fullest extent permitted by applicable law, Agent Trio and its contributors are not liable for indirect losses, vendor cancellations, or event-day outcomes resulting from unverified assumptions or external factors.
+      </p>
+    </section>
+
+    <div class="royal-divider" aria-hidden="true"><span class="royal-divider-gem"></span></div>
+
+    <div class="hero-actions contact-actions">
+      {{ button('Back to Home', href=url_for('web.index'), variant='secondary', size='sm') }}
+      {{ button('Read Privacy Policy', href=url_for('web.privacy'), variant='outline', size='sm') }}
+    </div>
+  </article>
+</div>
+{% endblock %}

@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import badge, button %}
+
+{% block title %}Security &amp; Trust — Agent Trio{% endblock %}
+
+{% block content %}
+<div class="legal-shell" data-reveal>
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Security &amp; Trust</h1>
+      <p class="page-subtitle">How Agent Trio safeguards your account today and ensures reliable planning tomorrow.</p>
+    </div>
+    <div>
+      {{ badge('Defense in Depth', variant='success') }}
+    </div>
+  </div>
+
+  <article class="legal-card">
+    <section class="legal-section">
+      <h2>1. Account &amp; Credential Protection</h2>
+      <ul>
+        <li><strong>Strong Password Storage:</strong> Passwords are protected using modern salted cryptographic hashing and never stored or logged in readable form.</li>
+        <li><strong>Private Login Responses:</strong> Sign-in failures use uniform responses so attackers cannot probe whether an email is registered.</li>
+        <li><strong>Brute-Force Protection:</strong> Repeated failed login attempts are automatically rate-limited.</li>
+      </ul>
+    </section>
+
+    <section class="legal-section">
+      <h2>2. Session &amp; Browser Safeguards</h2>
+      <ul>
+        <li>Sessions rotate cleanly on sign-in and registration and are terminated on sign-out.</li>
+        <li>All state-changing forms and account requests verify anti-forgery tokens.</li>
+        <li>Security response headers help protect against clickjacking and unsafe content sniffing.</li>
+      </ul>
+    </section>
+
+    <section class="legal-section">
+      <h2>3. Planning Verification Integrity</h2>
+      <p>
+        As event-planning modules roll out, every generated plan will pass through deterministic backend checks for budgets, schedules, and capacity. Plans with unresolved critical issues are never marked verified, and estimated costs are always kept distinct from confirmed vendor quotes.
+      </p>
+    </section>
+
+    <div class="royal-divider" aria-hidden="true"><span class="royal-divider-gem"></span></div>
+
+    <div class="hero-actions contact-actions">
+      {{ button('View FAQ', href=url_for('web.faq'), variant='secondary', size='sm') }}
+      {{ button('Create an Account', href=url_for('web.register'), variant='primary', size='sm') }}
+    </div>
+  </article>
+</div>
+{% endblock %}

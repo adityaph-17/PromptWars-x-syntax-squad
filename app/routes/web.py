@@ -70,6 +70,42 @@ def index():
     return render_template("home/index.html")
 
 
+@web_bp.get("/terms")
+def terms():
+    """Terms and Conditions page."""
+    return render_template("pages/terms.html")
+
+
+@web_bp.get("/privacy")
+def privacy():
+    """Privacy Policy page."""
+    return render_template("pages/privacy.html")
+
+
+@web_bp.get("/cookies")
+def cookies():
+    """Cookie Policy page."""
+    return render_template("pages/cookies.html")
+
+
+@web_bp.get("/security")
+def security_page():
+    """Security and Trust overview page."""
+    return render_template("pages/security.html")
+
+
+@web_bp.get("/faq")
+def faq():
+    """Help Center and Frequently Asked Questions page."""
+    return render_template("pages/faq.html")
+
+
+@web_bp.get("/roadmap")
+def roadmap():
+    """Customer-facing Product Roadmap page."""
+    return render_template("pages/roadmap.html")
+
+
 @web_bp.route("/register", methods=["GET", "POST"])
 @anonymous_only
 def register():
