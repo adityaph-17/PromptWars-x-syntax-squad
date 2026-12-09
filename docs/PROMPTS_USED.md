@@ -1,6 +1,6 @@
 # Prompts Used — Agent Trio
 
-> **Scope:** Summarizes the actual engineering prompts used to build Agent Trio across Phases 0–3 alongside the versioned runtime system prompts implemented inside `app/ai/prompts.py`.
+> **Scope:** Summarizes the actual engineering prompts executed with **Antigravity** to build Agent Trio across Phases 0–3 alongside the versioned runtime system prompts implemented inside `app/ai/prompts.py`.
 
 ---
 
@@ -25,10 +25,10 @@
 - **Phase 2 Verification & Bug-Fix Pass:** Fixed mixed-currency dashboard grouping (grouping totals by ISO currency), past-event editing vs. future-start creation rules, multi-day timezone/duration preservation, and unified `404` responses across API and HTML routes (`36` passing tests).
 
 ### 5. Groq Integration & Three-Agent AI Workflow (Phase 3)
-- **Phase 3 Groq & Three-Agent Orchestration Prompt:** Confirmed `openai/gpt-oss-120b` (`DEC-02`), implemented reusable `GroqClient` with strict `json_schema`, isolated API keys (`GROQ_API_KEY_1..3`), `Mastermind -> Workhorse -> Devil's Advocate` orchestration, `agent_runs` / `agent_logs` / `event_plans` PostgreSQL persistence (`f203d9c4460a`), duplicate `409` blocking, and the interactive AI Planning Studio.
+- **Phase 3 Groq & Three-Agent Orchestration Prompt:** Confirmed Groq and `gpt-oss-120b` (`DEC-02`), implemented reusable `GroqClient` with strict `json_schema`, isolated API keys (`GROQ_API_KEY_1..3`), `Mastermind -> Workhorse -> Devil's Advocate` orchestration, `agent_runs` / `agent_logs` / `event_plans` PostgreSQL persistence (`f203d9c4460a`), duplicate `409` blocking, and the interactive AI Planning Studio.
 
 ### 6. Testing, Reliability & Debugging Prompts
-- **Groq Rate-Limit Investigation & Fix Prompt:** Diagnosed live PostgreSQL `agent_logs` (`8,000 TPM` organization ceiling on `openai/gpt-oss-120b`), added `Retry-After` / `x-ratelimit-reset-tokens` parsing, bounded exponential backoff with jitter, proactive inter-stage TPM pacing, permanent quota separation (`AIQuotaExceededError`), and compacted inter-agent payloads.
+- **Groq Rate-Limit Investigation & Fix Prompt:** Diagnosed live PostgreSQL `agent_logs` (`8,000 TPM` organization ceiling on Groq `gpt-oss-120b`), added `Retry-After` / `x-ratelimit-reset-tokens` parsing, bounded exponential backoff with jitter, proactive inter-stage TPM pacing, permanent quota separation (`AIQuotaExceededError`), and compacted inter-agent payloads.
 - **Focused Code Review (`0927da8`) Prompt:** Replaced fixed stale-run wall-clock checks with stage-heartbeat lease recovery (`_compute_run_lease_seconds`, `_latest_run_activity`), strictly clamped retry waits `<= retry_max_wait_seconds`, added blank `AI_PROVIDER=` fallback, extended `Bearer` and JSON-quoted secret log redaction, and classified `json_validate_failed`.
 - **Workhorse Output Reliability & Planning Checks Prompt:** Fixed `_enforce_strict_schema_node()` stripping `"title"` inside `"properties"`, introduced per-agent completion caps (`2400` / `4500` / `2600`) and `AITokenLimitError` (`502 AI_TOKEN_LIMIT_REACHED`), added deterministic `planning_checks.py` audits (budget equality, unrealistic catering per person, schedule bounds/overlaps, setup/teardown buffers, pre-event vs. day-of separation, and critical/unverified approval blocks), reaching **55/55 passing Pytest tests**.
 

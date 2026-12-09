@@ -50,7 +50,7 @@
 | Component | Configuration / Details |
 |---|---|
 | **AI Provider** | Groq (`AI_PROVIDER=groq`, implemented via `GroqClient` in `app/ai/client.py`) |
-| **Model** | `openai/gpt-oss-120b` (`GROQ_MODEL`) with strict JSON Schema enforcement (`response_format={"type": "json_schema", "strict": true}`) |
+| **Model** | Groq-hosted `gpt-oss-120b` (configured via `GROQ_MODEL`) with strict JSON Schema enforcement (`response_format={"type": "json_schema", "strict": true}`) |
 | **Per-Agent API Key Slots** | `GROQ_API_KEY_1` (Mastermind), `GROQ_API_KEY_2` (Workhorse), `GROQ_API_KEY_3` (Devil's Advocate) |
 | **Token & Retry Controls** | `GROQ_TIMEOUT=60`, `GROQ_MAX_RETRIES=3`, `GROQ_MAX_RETRY_WAIT=25`, `GROQ_MAX_TOKENS_MASTERMIND=2400`, `GROQ_MAX_TOKENS_WORKHORSE=4500`, `GROQ_MAX_TOKENS_DEVILS_ADVOCATE=2600` |
 
@@ -68,6 +68,7 @@
 
 | Tool | Role | Status |
 |---|---|---|
+| **Antigravity** | Agentic AI engineering IDE & coding assistant used for planning, architecture, implementation, debugging, testing, and documentation management | Active |
 | **Git** | Local version control (`main` branch, atomic feature/fix commits) | Active |
 | **Python `.venv` & `pip`** | Isolated dependency environment | Active |
 | **Flask CLI (`flask --app run db ...`)** | Migration generation and upgrades | Active |
