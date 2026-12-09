@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, DateTime, Index, String, func, text
 from sqlalchemy.dialects.postgresql import UUID
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
 
@@ -62,6 +62,13 @@ class User(db.Model):
         default=lambda: datetime.now(timezone.utc),
         server_default=func.now(),
         onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    events = relationship(
+        "Event",
+        back_populates="owner",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
     )
 
     def to_safe_dict(self) -> dict[str, object]:

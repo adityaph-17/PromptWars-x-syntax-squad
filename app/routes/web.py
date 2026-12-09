@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from zoneinfo import available_timezones
 
 from flask import (
     Blueprint,
+    abort,
     current_app,
     flash,
     redirect,
@@ -23,6 +25,7 @@ from app.schemas.auth import (
     RegisterInput,
     format_pydantic_errors,
 )
+from app.schemas.event import EVENT_TYPE_LABELS, EVENT_TYPES, EventCreateInput
 from app.security.decorators import (
     anonymous_only,
     is_safe_redirect_url,
@@ -37,6 +40,16 @@ from app.services.auth_service import (
     change_user_password,
     register_user,
     update_user_profile,
+)
+from app.services.event_service import (
+    DuplicateEventError,
+    EventNotFoundError,
+    EventPermissionError,
+    create_event,
+    delete_event,
+    get_user_event,
+    list_user_events,
+    update_event,
 )
 
 web_bp = Blueprint("web", __name__)
@@ -237,9 +250,204 @@ def logout():
 @web_bp.get("/dashboard")
 @login_required
 def dashboard():
-    """Authenticated Phase 1 dashboard placeholder."""
+    """Authenticated Phase 2 Event Dashboard."""
     user = load_current_user()
-    return render_template("dashboard/index.html", user=user)
+    events = list_user_events(user.id)
+    total_guests = sum(event.guest_count for event in events)
+    total_budget = sum((Decimal(event.budget_total) for event in events), Decimal("0.00"))
+    stats = {
+        "event_count": len(events),
+        "total_guests": total_guests,
+        "total_budget": f"{total_budget:,.2f}",
+    }
+    return render_template(
+        "dashboard/index.html",
+        user=user,
+        events=events,
+        stats=stats,
+        event_type_labels=EVENT_TYPE_LABELS,
+    )
+
+
+@web_bp.get("/events")
+@login_required
+def events_list():
+    """Alias route for the Event Dashboard."""
+    return dashboard()
+
+
+def _load_owned_event_for_html(event_id: str, user_id):
+    try:
+        return get_user_event(event_id, user_id)
+    except EventNotFoundError:
+        abort(404)
+    except EventPermissionError:
+        abort(403)
+
+
+def _extract_event_form_data(form) -> dict[str, str]:
+    return {
+        "title": form.get("title", "").strip(),
+        "description": form.get("description", "").strip(),
+        "event_type": form.get("event_type", "conference").strip(),
+        "event_date": form.get("event_date", "").strip(),
+        "start_time": form.get("start_time", "").strip(),
+        "end_time": form.get("end_time", "").strip(),
+        "duration_minutes": form.get("duration_minutes", "").strip(),
+        "timezone": form.get("timezone", "UTC").strip() or "UTC",
+        "location": form.get("location", "").strip(),
+        "guest_count": form.get("guest_count", "").strip(),
+        "budget_total": form.get("budget_total", "").strip(),
+        "currency": (form.get("currency", "USD").strip() or "USD").upper(),
+    }
+
+
+@web_bp.route("/events/new", methods=["GET", "POST"])
+@login_required
+def event_new():
+    """Create a new personal event."""
+    user = load_current_user()
+    form_errors: dict[str, str] = {}
+    form_data = {
+        "title": "",
+        "description": "",
+        "event_type": "conference",
+        "event_date": "",
+        "start_time": "",
+        "end_time": "",
+        "duration_minutes": "",
+        "timezone": user.timezone or "UTC",
+        "location": "",
+        "guest_count": "",
+        "budget_total": "",
+        "currency": "USD",
+    }
+
+    if request.method == "POST":
+        form_data = _extract_event_form_data(request.form)
+        try:
+            payload = EventCreateInput(
+                title=form_data["title"],
+                description=form_data["description"],
+                event_type=form_data["event_type"],
+                event_date=form_data["event_date"] or None,
+                start_time=form_data["start_time"] or None,
+                end_time=form_data["end_time"] or None,
+                duration_minutes=form_data["duration_minutes"] or None,
+                timezone=form_data["timezone"],
+                location=form_data["location"],
+                guest_count=form_data["guest_count"],
+                budget_total=form_data["budget_total"],
+                currency=form_data["currency"],
+            )
+            event = create_event(user.id, payload)
+            current_app.logger.info("Event created via UI id=%s owner=%s", event.id, user.id)
+            flash("Event created successfully.", "success")
+            return redirect(url_for("web.event_detail", event_id=event.id))
+        except ValidationError as exc:
+            form_errors = format_pydantic_errors(exc)
+        except DuplicateEventError as exc:
+            form_errors["title"] = str(exc)
+
+    return render_template(
+        "events/form.html",
+        user=user,
+        is_edit=False,
+        event=None,
+        form_data=form_data,
+        form_errors=form_errors,
+        event_types=EVENT_TYPES,
+        timezones=_COMMON_TIMEZONES,
+    )
+
+
+@web_bp.get("/events/<string:event_id>")
+@login_required
+def event_detail(event_id: str):
+    """Display details for an owned event."""
+    user = load_current_user()
+    event = _load_owned_event_for_html(event_id, user.id)
+    return render_template(
+        "events/detail.html",
+        user=user,
+        event=event,
+        event_type_labels=EVENT_TYPE_LABELS,
+    )
+
+
+@web_bp.route("/events/<string:event_id>/edit", methods=["GET", "POST"])
+@login_required
+def event_edit(event_id: str):
+    """Edit an owned event."""
+    user = load_current_user()
+    event = _load_owned_event_for_html(event_id, user.id)
+    form_errors: dict[str, str] = {}
+
+    local_start = event.local_start
+    local_end = event.local_end
+    form_data = {
+        "title": event.title,
+        "description": event.description,
+        "event_type": event.event_type,
+        "event_date": local_start.strftime("%Y-%m-%d"),
+        "start_time": local_start.strftime("%H:%M"),
+        "end_time": local_end.strftime("%H:%M"),
+        "duration_minutes": "",
+        "timezone": event.timezone,
+        "location": event.location,
+        "guest_count": str(event.guest_count),
+        "budget_total": f"{event.budget_total:.2f}",
+        "currency": event.currency,
+    }
+
+    if request.method == "POST":
+        form_data = _extract_event_form_data(request.form)
+        try:
+            payload = EventCreateInput(
+                title=form_data["title"],
+                description=form_data["description"],
+                event_type=form_data["event_type"],
+                event_date=form_data["event_date"] or None,
+                start_time=form_data["start_time"] or None,
+                end_time=form_data["end_time"] or None,
+                duration_minutes=form_data["duration_minutes"] or None,
+                timezone=form_data["timezone"],
+                location=form_data["location"],
+                guest_count=form_data["guest_count"],
+                budget_total=form_data["budget_total"],
+                currency=form_data["currency"],
+            )
+            update_event(event, user.id, payload)
+            current_app.logger.info("Event updated via UI id=%s owner=%s", event.id, user.id)
+            flash("Event updated successfully.", "success")
+            return redirect(url_for("web.event_detail", event_id=event.id))
+        except ValidationError as exc:
+            form_errors = format_pydantic_errors(exc)
+        except DuplicateEventError as exc:
+            form_errors["title"] = str(exc)
+
+    return render_template(
+        "events/form.html",
+        user=user,
+        is_edit=True,
+        event=event,
+        form_data=form_data,
+        form_errors=form_errors,
+        event_types=EVENT_TYPES,
+        timezones=_COMMON_TIMEZONES,
+    )
+
+
+@web_bp.post("/events/<string:event_id>/delete")
+@login_required
+def event_delete(event_id: str):
+    """Delete an owned event."""
+    user = load_current_user()
+    event = _load_owned_event_for_html(event_id, user.id)
+    delete_event(event, user.id)
+    current_app.logger.info("Event deleted via UI id=%s owner=%s", event_id, user.id)
+    flash("Event deleted.", "info")
+    return redirect(url_for("web.dashboard"))
 
 
 @web_bp.route("/profile", methods=["GET", "POST"])

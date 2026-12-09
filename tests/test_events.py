@@ -1,0 +1,404 @@
+"""Phase 2 tests for Event CRUD, REST APIs, ownership/IDOR security, and DB constraints."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+
+import pytest
+from sqlalchemy.exc import IntegrityError
+
+from app.extensions import db
+from app.models.event import Event
+from tests.conftest import extract_csrf_token
+
+
+def _future_date_str(days_ahead: int = 10) -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=days_ahead)).strftime("%Y-%m-%d")
+
+
+def _register_and_get_csrf(client, *, email: str, full_name: str = "Event Owner") -> tuple[str, str]:
+    csrf_resp = client.get("/api/v1/auth/csrf")
+    token = csrf_resp.get_json()["data"]["csrf_token"]
+    reg_resp = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": full_name,
+            "email": email,
+            "password": "Password123",
+            "confirm_password": "Password123",
+            "timezone": "UTC",
+        },
+        headers={"X-CSRFToken": token},
+    )
+    assert reg_resp.status_code == 201
+    user_id = reg_resp.get_json()["data"]["user"]["id"]
+    fresh_token = client.get("/api/v1/auth/csrf").get_json()["data"]["csrf_token"]
+    return user_id, fresh_token
+
+
+def _valid_event_payload(**overrides) -> dict:
+    payload = {
+        "title": "Annual Leadership Summit",
+        "description": "Executive planning offsite and keynote dinner.",
+        "event_type": "conference",
+        "event_date": _future_date_str(15),
+        "start_time": "10:00",
+        "end_time": "16:30",
+        "timezone": "UTC",
+        "location": "Grand Hall, Austin",
+        "guest_count": 120,
+        "budget_total": "15000.50",
+        "currency": "USD",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_event_crud_via_api_and_v1_alias(client):
+    user_id, token = _register_and_get_csrf(client, email="owner@example.com")
+
+    # Create event (including untrusted owner_user_id in body which MUST be ignored)
+    bad_owner = str(uuid.uuid4())
+    create_resp = client.post(
+        "/api/events",
+        json=_valid_event_payload(owner_user_id=bad_owner),
+        headers={"X-CSRFToken": token},
+    )
+    assert create_resp.status_code == 201
+    created = create_resp.get_json()["data"]["event"]
+    assert created["owner_user_id"] == user_id
+    assert created["owner_user_id"] != bad_owner
+    assert created["budget_total"] == "15000.50"
+    assert created["duration_minutes"] == 390
+    event_id = created["id"]
+
+    # Create second event via /api/v1/events using duration_minutes instead of end_time
+    create_v1 = client.post(
+        "/api/v1/events",
+        json={
+            "title": "Evening Workshop",
+            "event_type": "workshop",
+            "event_date": _future_date_str(20),
+            "start_time": "18:00",
+            "duration_minutes": 150,
+            "timezone": "UTC",
+            "location": "Studio B",
+            "guest_count": 30,
+            "budget_total": 2400,
+        },
+        headers={"X-CSRFToken": token},
+    )
+    assert create_v1.status_code == 201
+    assert create_v1.get_json()["data"]["event"]["duration_minutes"] == 150
+
+    # List events
+    list_resp = client.get("/api/events")
+    assert list_resp.status_code == 200
+    assert list_resp.get_json()["data"]["count"] == 2
+
+    # Get single event
+    get_resp = client.get(f"/api/events/{event_id}")
+    assert get_resp.status_code == 200
+    assert get_resp.get_json()["data"]["event"]["title"] == "Annual Leadership Summit"
+
+    # PATCH partial update
+    patch_resp = client.patch(
+        f"/api/events/{event_id}",
+        json={"guest_count": 150, "budget_total": "18500.75"},
+        headers={"X-CSRFToken": token},
+    )
+    assert patch_resp.status_code == 200
+    patched = patch_resp.get_json()["data"]["event"]
+    assert patched["guest_count"] == 150
+    assert patched["budget_total"] == "18500.75"
+
+    # PUT full replacement
+    put_resp = client.put(
+        f"/api/v1/events/{event_id}",
+        json=_valid_event_payload(title="Updated Summit", guest_count=175),
+        headers={"X-CSRFToken": token},
+    )
+    assert put_resp.status_code == 200
+    assert put_resp.get_json()["data"]["event"]["title"] == "Updated Summit"
+    assert put_resp.get_json()["data"]["event"]["guest_count"] == 175
+
+    # DELETE event
+    del_resp = client.delete(
+        f"/api/events/{event_id}",
+        headers={"X-CSRFToken": token},
+    )
+    assert del_resp.status_code == 200
+    assert del_resp.get_json()["data"]["deleted"] is True
+
+    # Confirm 404 after deletion
+    after_del = client.get(f"/api/events/{event_id}")
+    assert after_del.status_code == 404
+
+
+def test_event_validation_rejects_invalid_and_missing_inputs(client):
+    _, token = _register_and_get_csrf(client, email="val@example.com")
+
+    # Missing required fields
+    missing_resp = client.post(
+        "/api/events",
+        json={"title": "Incomplete"},
+        headers={"X-CSRFToken": token},
+    )
+    assert missing_resp.status_code == 422
+    assert missing_resp.get_json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # Past date
+    past_date = (datetime.now(timezone.utc) - timedelta(days=2)).strftime("%Y-%m-%d")
+    past_resp = client.post(
+        "/api/events",
+        json=_valid_event_payload(event_date=past_date),
+        headers={"X-CSRFToken": token},
+    )
+    assert past_resp.status_code == 422
+
+    # End time before start time
+    inverted_resp = client.post(
+        "/api/events",
+        json=_valid_event_payload(start_time="15:00", end_time="13:00"),
+        headers={"X-CSRFToken": token},
+    )
+    assert inverted_resp.status_code == 422
+
+    # Zero / negative budget and guest count, plus boolean trap
+    for bad_fields in (
+        {"guest_count": 0},
+        {"guest_count": -5},
+        {"guest_count": True},
+        {"budget_total": 0},
+        {"budget_total": "-100.00"},
+        {"budget_total": True},
+        {"currency": "US"},
+    ):
+        resp = client.post(
+            "/api/events",
+            json=_valid_event_payload(**bad_fields),
+            headers={"X-CSRFToken": token},
+        )
+        assert resp.status_code == 422
+
+
+def test_duplicate_event_rejected_with_409(client):
+    _, token = _register_and_get_csrf(client, email="dup@example.com")
+    payload = _valid_event_payload(title="Board Retreat")
+    first = client.post("/api/events", json=payload, headers={"X-CSRFToken": token})
+    assert first.status_code == 201
+
+    # Case-variant title at exact same start time -> 409 Conflict
+    second = client.post(
+        "/api/events",
+        json=_valid_event_payload(title="board retreat"),
+        headers={"X-CSRFToken": token},
+    )
+    assert second.status_code == 409
+    assert second.get_json()["error"]["code"] == "DUPLICATE_EVENT"
+
+
+def test_unauthenticated_and_csrf_protection_on_event_endpoints(client):
+    # Unauthenticated API requests -> 401
+    assert client.get("/api/events").status_code == 401
+    assert client.get(f"/api/events/{uuid.uuid4()}").status_code == 401
+
+    # Unauthenticated HTML requests -> 302 redirect to /login
+    assert client.get("/events/new", follow_redirects=False).status_code == 302
+
+    # Missing CSRF token -> 400 CSRF_INVALID
+    _, _ = _register_and_get_csrf(client, email="csrf@example.com")
+    no_csrf = client.post("/api/events", json=_valid_event_payload())
+    assert no_csrf.status_code == 400
+    assert no_csrf.get_json()["error"]["code"] == "CSRF_INVALID"
+
+
+def test_cross_user_event_access_prevented_idor(app, client):
+    client_a = app.test_client()
+    client_b = app.test_client()
+
+    _, token_a = _register_and_get_csrf(client_a, email="usera@example.com", full_name="User A")
+    _, token_b = _register_and_get_csrf(client_b, email="userb@example.com", full_name="User B")
+
+    create_resp = client_a.post(
+        "/api/events",
+        json=_valid_event_payload(title="User A Private Gala"),
+        headers={"X-CSRFToken": token_a},
+    )
+    event_id = create_resp.get_json()["data"]["event"]["id"]
+
+    # User B list does not include User A's event
+    list_b = client_b.get("/api/events")
+    assert list_b.status_code == 200
+    assert list_b.get_json()["data"]["count"] == 0
+
+    # User B API access -> 403 Forbidden
+    assert client_b.get(f"/api/events/{event_id}").status_code == 403
+    assert (
+        client_b.patch(
+            f"/api/events/{event_id}",
+            json={"title": "Hijacked"},
+            headers={"X-CSRFToken": token_b},
+        ).status_code
+        == 403
+    )
+    assert (
+        client_b.delete(
+            f"/api/events/{event_id}",
+            headers={"X-CSRFToken": token_b},
+        ).status_code
+        == 403
+    )
+
+    # User B HTML access -> 403 Forbidden
+    assert client_b.get(f"/events/{event_id}").status_code == 403
+    assert client_b.get(f"/events/{event_id}/edit").status_code == 403
+    assert (
+        client_b.post(
+            f"/events/{event_id}/delete",
+            data={"csrf_token": token_b},
+        ).status_code
+        == 403
+    )
+
+    # Invalid UUID -> 404
+    assert client_a.get("/api/events/not-a-valid-uuid").status_code == 404
+
+
+def test_event_database_check_constraints_enforced(app, client):
+    user_id, _ = _register_and_get_csrf(client, email="dbchecks@example.com")
+    owner_uuid = uuid.UUID(user_id)
+    now = datetime.now(timezone.utc) + timedelta(days=5)
+
+    with app.app_context():
+        # end_at <= start_at rejected by DB constraint
+        bad_time = Event(
+            owner_user_id=owner_uuid,
+            title="Bad Time",
+            event_type="conference",
+            start_at=now,
+            end_at=now - timedelta(hours=1),
+            timezone="UTC",
+            location="Room 1",
+            guest_count=10,
+            budget_total=Decimal("500.00"),
+        )
+        db.session.add(bad_time)
+        with pytest.raises(IntegrityError):
+            db.session.commit()
+        db.session.rollback()
+
+        # guest_count <= 0 rejected by DB constraint
+        bad_guests = Event(
+            owner_user_id=owner_uuid,
+            title="Bad Guests",
+            event_type="conference",
+            start_at=now,
+            end_at=now + timedelta(hours=2),
+            timezone="UTC",
+            location="Room 1",
+            guest_count=0,
+            budget_total=Decimal("500.00"),
+        )
+        db.session.add(bad_guests)
+        with pytest.raises(IntegrityError):
+            db.session.commit()
+        db.session.rollback()
+
+        # budget_total <= 0 rejected by DB constraint
+        bad_budget = Event(
+            owner_user_id=owner_uuid,
+            title="Bad Budget",
+            event_type="conference",
+            start_at=now,
+            end_at=now + timedelta(hours=2),
+            timezone="UTC",
+            location="Room 1",
+            guest_count=10,
+            budget_total=Decimal("0.00"),
+        )
+        db.session.add(bad_budget)
+        with pytest.raises(IntegrityError):
+            db.session.commit()
+        db.session.rollback()
+
+
+def test_html_event_crud_workflow(client):
+    _register_and_get_csrf(client, email="htmluser@example.com", full_name="HTML Planner")
+
+    # Open Create Event page
+    new_page = client.get("/events/new")
+    assert new_page.status_code == 200
+    csrf_token = extract_csrf_token(new_page.get_data(as_text=True))
+
+    # Submit Create Event form
+    create_resp = client.post(
+        "/events/new",
+        data={
+            "csrf_token": csrf_token,
+            "title": "Spring Founders Dinner",
+            "event_type": "private_dinner",
+            "timezone": "UTC",
+            "event_date": _future_date_str(12),
+            "start_time": "19:00",
+            "end_time": "22:00",
+            "location": "The Conservatory",
+            "guest_count": "45",
+            "budget_total": "4200.00",
+            "currency": "USD",
+            "description": "Intimate founders celebration.",
+        },
+        follow_redirects=True,
+    )
+    assert create_resp.status_code == 200
+    detail_html = create_resp.get_data(as_text=True)
+    assert "Spring Founders Dinner" in detail_html
+    assert "Event created successfully." in detail_html
+    assert "AI Planning Studio" in detail_html
+
+    # Dashboard shows created event and summary stats
+    dash_html = client.get("/dashboard").get_data(as_text=True)
+    assert "Spring Founders Dinner" in dash_html
+    assert "$4,200.00" in dash_html
+
+    # Find event ID from API and test Edit + Delete HTML flow
+    event_id = client.get("/api/events").get_json()["data"]["events"][0]["id"]
+    edit_page = client.get(f"/events/{event_id}/edit")
+    assert edit_page.status_code == 200
+    edit_csrf = extract_csrf_token(edit_page.get_data(as_text=True))
+
+    edit_resp = client.post(
+        f"/events/{event_id}/edit",
+        data={
+            "csrf_token": edit_csrf,
+            "title": "Spring Founders Gala",
+            "event_type": "gala",
+            "timezone": "UTC",
+            "event_date": _future_date_str(12),
+            "start_time": "19:00",
+            "end_time": "22:30",
+            "location": "The Conservatory",
+            "guest_count": "60",
+            "budget_total": "6500.00",
+            "currency": "USD",
+            "description": "Expanded gala edition.",
+        },
+        follow_redirects=True,
+    )
+    assert edit_resp.status_code == 200
+    updated_detail = edit_resp.get_data(as_text=True)
+    assert "Spring Founders Gala" in updated_detail
+    assert "Event updated successfully." in updated_detail
+
+    # Delete via HTML POST
+    del_csrf = extract_csrf_token(updated_detail)
+    del_resp = client.post(
+        f"/events/{event_id}/delete",
+        data={"csrf_token": del_csrf},
+        follow_redirects=True,
+    )
+    assert del_resp.status_code == 200
+    assert "Event deleted." in del_resp.get_data(as_text=True)
+    assert "No events yet" in del_resp.get_data(as_text=True)

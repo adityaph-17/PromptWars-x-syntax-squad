@@ -51,6 +51,52 @@
 </div>
 {% endmacro %}
 
+{% macro choice_select_field(name, label, choices, selected='', required=false, error=none, help_text=none) %}
+<div class="form-field">
+  <label class="form-label" for="{{ name }}">
+    {{ label }}{% if required %}<span class="required-mark" aria-hidden="true">*</span>{% endif %}
+  </label>
+  <select
+    class="form-select"
+    id="{{ name }}"
+    name="{{ name }}"
+    {% if required %}required{% endif %}
+    {% if error %}aria-invalid="true" aria-describedby="{{ name }}-error"{% elif help_text %}aria-describedby="{{ name }}-help"{% endif %}
+  >
+    {% for value, text in choices %}
+    <option value="{{ value }}" {% if value == selected %}selected{% endif %}>{{ text }}</option>
+    {% endfor %}
+  </select>
+  {% if error %}
+  <p class="form-error" id="{{ name }}-error" role="alert">{{ error }}</p>
+  {% elif help_text %}
+  <p class="form-help" id="{{ name }}-help">{{ help_text }}</p>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro textarea_field(name, label, value='', required=false, error=none, help_text=none, placeholder='', rows=4) %}
+<div class="form-field">
+  <label class="form-label" for="{{ name }}">
+    {{ label }}{% if required %}<span class="required-mark" aria-hidden="true">*</span>{% endif %}
+  </label>
+  <textarea
+    class="form-input form-textarea"
+    id="{{ name }}"
+    name="{{ name }}"
+    rows="{{ rows }}"
+    {% if placeholder %}placeholder="{{ placeholder }}"{% endif %}
+    {% if required %}required{% endif %}
+    {% if error %}aria-invalid="true" aria-describedby="{{ name }}-error"{% elif help_text %}aria-describedby="{{ name }}-help"{% endif %}
+  >{{ value }}</textarea>
+  {% if error %}
+  <p class="form-error" id="{{ name }}-error" role="alert">{{ error }}</p>
+  {% elif help_text %}
+  <p class="form-help" id="{{ name }}-help">{{ help_text }}</p>
+  {% endif %}
+</div>
+{% endmacro %}
+
 {% macro select_field(name, label, options, selected='UTC', required=false, error=none, help_text=none) %}
 <div class="form-field">
   <label class="form-label" for="{{ name }}">

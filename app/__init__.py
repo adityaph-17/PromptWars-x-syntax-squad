@@ -60,10 +60,11 @@ def create_app(test_config: dict[str, Any] | None = None) -> Flask:
 
     # Ensure models are imported for Flask-Migrate metadata discovery
     from app import models  # noqa: F401
-    from app.routes import api_v1_bp, web_bp
+    from app.routes import api_events_bp, api_v1_bp, web_bp
 
     app.register_blueprint(web_bp)
     app.register_blueprint(api_v1_bp)
+    app.register_blueprint(api_events_bp)
 
     register_error_handlers(app)
 

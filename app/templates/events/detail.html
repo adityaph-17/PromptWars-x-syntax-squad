@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import badge, button, macos_window_bar %}
+
+{% block title %}{{ event.title }} — Agent Trio{% endblock %}
+
+{% block content %}
+{% set local_start = event.local_start %}
+{% set local_end = event.local_end %}
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ event.title }}</h1>
+    <p class="page-subtitle">
+      {{ event_type_labels.get(event.event_type, event.event_type|title) }} &middot;
+      {{ local_start.strftime('%B %d, %Y') }}
+    </p>
+  </div>
+  <div class="event-actions-group">
+    {{ button('Back to Dashboard', href=url_for('web.dashboard'), variant='outline', size='sm') }}
+    {{ button('Edit Event', href=url_for('web.event_edit', event_id=event.id), variant='secondary', size='sm') }}
+    <form class="inline-form" method="post" action="{{ url_for('web.event_delete', event_id=event.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button
+        type="submit"
+        class="btn btn-danger btn-sm"
+        data-confirm-trigger
+        data-confirm-title="Delete Event"
+        data-confirm-message="Are you sure you want to permanently delete '{{ event.title }}'? This action cannot be undone."
+        data-confirm-label="Delete Event"
+      >
+        Delete Event
+      </button>
+    </form>
+  </div>
+</div>
+
+<div class="event-detail-grid">
+  <section class="card macos-window">
+    {{ macos_window_bar('Event Details', badge_label=event.status|title, badge_variant='info') }}
+    <div class="card-body">
+      <dl class="event-meta-list">
+        <div class="event-meta-item">
+          <dt>Event Date</dt>
+          <dd>{{ local_start.strftime('%B %d, %Y') }}</dd>
+        </div>
+        <div class="event-meta-item">
+          <dt>Time Window</dt>
+          <dd>{{ local_start.strftime('%H:%M') }} &ndash; {{ local_end.strftime('%H:%M') }} ({{ event.timezone }})</dd>
+        </div>
+        <div class="event-meta-item">
+          <dt>Duration</dt>
+          <dd>{{ event.duration_minutes }} minutes</dd>
+        </div>
+        <div class="event-meta-item">
+          <dt>Location</dt>
+          <dd>{{ event.location }}</dd>
+        </div>
+        <div class="event-meta-item">
+          <dt>Expected Guests</dt>
+          <dd>{{ event.guest_count }}</dd>
+        </div>
+        <div class="event-meta-item">
+          <dt>Total Budget</dt>
+          <dd>{{ event.currency }} {{ '%.2f'|format(event.budget_total) }}</dd>
+        </div>
+        <div class="event-meta-item">
+          <dt>Created</dt>
+          <dd>{{ event.created_at.strftime('%Y-%m-%d %H:%M UTC') if event.created_at else '—' }}</dd>
+        </div>
+        <div class="event-meta-item">
+          <dt>Last Updated</dt>
+          <dd>{{ event.updated_at.strftime('%Y-%m-%d %H:%M UTC') if event.updated_at else '—' }}</dd>
+        </div>
+      </dl>
+
+      <h2 class="card-title" style="margin-bottom: 0.5rem;">Event Notes &amp; Description</h2>
+      <p class="card-subtitle" style="line-height: 1.7; font-size: 0.95rem;">
+        {{ event.description or 'No additional description or notes provided for this event.' }}
+      </p>
+    </div>
+  </section>
+
+  <aside class="event-ai-preview">
+    {{ badge('Coming Next', variant='success') }}
+    <h3>AI Planning Studio</h3>
+    <p>
+      Automated three-agent event planning for <strong>{{ event.title }}</strong> is scheduled for the upcoming release:
+    </p>
+    <ul class="event-ai-list">
+      <li><strong>Mastermind:</strong> Planning strategy &amp; milestones</li>
+      <li><strong>Workhorse:</strong> Schedule, budget &amp; checklist</li>
+      <li><strong>Devil's Advocate:</strong> Risk &amp; conflict review</li>
+    </ul>
+  </aside>
+</div>
+{% endblock %}

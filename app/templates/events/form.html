@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% from "components/_macros.html" import alert, button, choice_select_field, form_field, macos_window_bar, select_field, textarea_field %}
+
+{% block title %}{{ 'Edit Event' if is_edit else 'Create Event' }} — Agent Trio{% endblock %}
+
+{% block content %}
+<div class="event-shell">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">{{ 'Edit Event' if is_edit else 'Create New Event' }}</h1>
+      <p class="page-subtitle">
+        {{ 'Update your event details, timing, guest estimate, or budget cap.' if is_edit else 'Enter your event details to save it to your workspace.' }}
+      </p>
+    </div>
+    <div>
+      {% if is_edit %}
+        {{ button('Back to Event', href=url_for('web.event_detail', event_id=event.id), variant='outline', size='sm') }}
+      {% else %}
+        {{ button('Back to Dashboard', href=url_for('web.dashboard'), variant='outline', size='sm') }}
+      {% endif %}
+    </div>
+  </div>
+
+  <section class="card macos-window">
+    {{ macos_window_bar('Edit · ' ~ form_data.get('title', 'Event') if is_edit else 'New Event Details') }}
+    <div class="card-body">
+      {% if form_errors.get('__all__') or form_errors.get('form') %}
+        <div class="flash-stack">
+          {{ alert(form_errors.get('__all__') or form_errors.get('form'), category='error', dismissible=false) }}
+        </div>
+      {% endif %}
+
+      <form
+        class="form-stack"
+        method="post"
+        action="{{ url_for('web.event_edit', event_id=event.id) if is_edit else url_for('web.event_new') }}"
+        data-loading-form
+        novalidate
+      >
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        {{ form_field(
+          'title',
+          'Event name',
+          value=form_data.get('title', ''),
+          type='text',
+          required=true,
+          error=form_errors.get('title'),
+          placeholder='Annual Product Summit'
+        ) }}
+
+        <div class="form-grid-2">
+          {{ choice_select_field(
+            'event_type',
+            'Event type',
+            event_types,
+            selected=form_data.get('event_type', 'conference'),
+            required=true,
+            error=form_errors.get('event_type')
+          ) }}
+
+          {{ select_field(
+            'timezone',
+            'Event timezone',
+            timezones,
+            selected=form_data.get('timezone', user.timezone or 'UTC'),
+            required=true,
+            error=form_errors.get('timezone')
+          ) }}
+        </div>
+
+        <div class="form-grid-2">
+          {{ form_field(
+            'event_date',
+            'Event date',
+            value=form_data.get('event_date', ''),
+            type='date',
+            required=true,
+            error=form_errors.get('event_date')
+          ) }}
+
+          {{ form_field(
+            'location',
+            'Location',
+            value=form_data.get('location', ''),
+            type='text',
+            required=true,
+            error=form_errors.get('location'),
+            placeholder='Grand Ballroom, Austin, TX'
+          ) }}
+        </div>
+
+        <div class="form-grid-2">
+          {{ form_field(
+            'start_time',
+            'Start time',
+            value=form_data.get('start_time', ''),
+            type='time',
+            required=true,
+            error=form_errors.get('start_time')
+          ) }}
+
+          {{ form_field(
+            'end_time',
+            'End time',
+            value=form_data.get('end_time', ''),
+            type='time',
+            required=false,
+            error=form_errors.get('end_time'),
+            help_text='Leave blank if specifying duration in minutes below.'
+          ) }}
+        </div>
+
+        <div class="form-grid-2">
+          {{ form_field(
+            'duration_minutes',
+            'Or duration (minutes)',
+            value=form_data.get('duration_minutes', ''),
+            type='number',
+            required=false,
+            error=form_errors.get('duration_minutes'),
+            placeholder='180',
+            help_text='Used if end time is blank (15 to 43,200 minutes).'
+          ) }}
+
+          {{ form_field(
+            'guest_count',
+            'Expected guest count',
+            value=form_data.get('guest_count', ''),
+            type='number',
+            required=true,
+            error=form_errors.get('guest_count'),
+            placeholder='120'
+          ) }}
+        </div>
+
+        <div class="form-grid-2">
+          {{ form_field(
+            'budget_total',
+            'Total budget',
+            value=form_data.get('budget_total', ''),
+            type='number',
+            required=true,
+            error=form_errors.get('budget_total'),
+            placeholder='5000.00',
+            help_text='Enter a positive amount (2 decimal places).'
+          ) }}
+
+          {{ form_field(
+            'currency',
+            'Currency code',
+            value=form_data.get('currency', 'USD'),
+            type='text',
+            required=true,
+            error=form_errors.get('currency'),
+            placeholder='USD',
+            help_text='3-letter ISO currency code (e.g., USD, EUR, INR).'
+          ) }}
+        </div>
+
+        {{ textarea_field(
+          'description',
+          'Description & notes',
+          value=form_data.get('description', ''),
+          required=false,
+          error=form_errors.get('description'),
+          placeholder='Share your occasion goals, theme preferences, or special requirements...'
+        ) }}
+
+        <div class="event-actions-row">
+          {% if is_edit %}
+            {{ button('Cancel', href=url_for('web.event_detail', event_id=event.id), variant='outline', size='md') }}
+            {{ button('Save Changes', type='submit', variant='primary', size='md', loading=true) }}
+          {% else %}
+            {{ button('Cancel', href=url_for('web.dashboard'), variant='outline', size='md') }}
+            {{ button('Create Event', type='submit', variant='primary', size='md', loading=true) }}
+          {% endif %}
+        </div>
+      </form>
+    </div>
+  </section>
+</div>
+{% endblock %}

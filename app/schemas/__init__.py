@@ -7,8 +7,18 @@ from app.schemas.auth import (
     RegisterInput,
     format_pydantic_errors,
 )
+from app.schemas.event import (
+    EVENT_TYPE_LABELS,
+    EVENT_TYPES,
+    EventCreateInput,
+    EventPatchInput,
+)
 
 __all__ = [
+    "EVENT_TYPES",
+    "EVENT_TYPE_LABELS",
+    "EventCreateInput",
+    "EventPatchInput",
     "LoginInput",
     "PasswordChangeInput",
     "ProfileUpdateInput",

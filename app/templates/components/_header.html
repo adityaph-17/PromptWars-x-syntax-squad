@@ -50,7 +50,7 @@
         {% if current_user %}
           <div class="dock-items">
             <a
-              class="nav-link {{ 'is-active' if request.endpoint == 'web.dashboard' else '' }}"
+              class="nav-link {{ 'is-active' if request.endpoint in ('web.dashboard', 'web.events_list', 'web.event_new', 'web.event_detail', 'web.event_edit') else '' }}"
               href="{{ url_for('web.dashboard') }}"
               data-dock-item
             >
