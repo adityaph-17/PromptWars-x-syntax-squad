@@ -12,6 +12,35 @@ All notable documentation, architecture, database, and implementation changes to
 
 ---
 
+## [0.3.2] - 2026-12-09 (Silent 3D Craft & Real-World Informational Pages)
+
+### Added
+- Created 6 real-world informational and trust pages under `app/templates/pages/` and wired routes in `app/routes/web.py`:
+  - `/terms` (`pages/terms.html` — Terms & Conditions)
+  - `/privacy` (`pages/privacy.html` — Privacy Policy)
+  - `/cookies` (`pages/cookies.html` — Cookie Policy)
+  - `/security` (`pages/security.html` — Security & Trust)
+  - `/faq` (`pages/faq.html` — Help Center & FAQ with accessible accordion)
+  - `/roadmap` (`pages/roadmap.html` — Product Roadmap)
+- Added tactile 3D CSS depth (layered 3D `.trio-showcase` card stage, beveled medallions, button elevation, card hover lift, ornamental `.royal-divider`) and silent `IntersectionObserver` scroll reveal (`initScrollReveal()` in `app/static/js/main.js`) with full `prefers-reduced-motion` support.
+- Added automated test `test_informational_and_legal_pages_render_with_shared_design` in `tests/test_ui_components.py` (total: 26 passing tests).
+
+### Modified
+- Expanded `app/templates/components/_footer.html` to a 4-column layout linking all legal, trust, FAQ, roadmap, navigation, and account pages.
+- Added Terms & Conditions and Privacy Policy consent links on `app/templates/auth/register.html` and FAQ link on `app/templates/home/index.html`.
+- Updated `docs/TASK_TRACKER.md` (`P1-06`).
+
+### Fixed
+- *None.*
+
+### Database Changes
+- *None.*
+
+### Removed
+- *None.*
+
+---
+
 ## [0.3.1] - 2026-12-09 (Royal Typography & User-Friendly Copy Polish)
 
 ### Added

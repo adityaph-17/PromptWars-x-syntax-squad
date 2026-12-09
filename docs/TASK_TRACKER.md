@@ -19,7 +19,7 @@
 | Phase | Scope | Status Overview |
 |---|---|---|
 | **Phase 0** | Documentation, Requirements & Open Decisions | Blueprint complete (`P0-01`); stakeholder decisions `DEC-01`..`DEC-05` pending |
-| **Phase 1** | Foundation, GitHub, Flask, PostgreSQL, Migrations & Auth | **Completed** (local Git + `origin` remote configured, Flask factory, `run.py`, PostgreSQL `users`, Auth, Official Design System + Public Homepage, 25 Pytest tests passing; remote push, branch protection & manual UI check pending) |
+| **Phase 1** | Foundation, GitHub, Flask, PostgreSQL, Migrations & Auth | **Completed** (local Git + `origin` remote configured, Flask factory, `run.py`, PostgreSQL `users`, Auth, Official Design System + Public Homepage + 6 Trust/Info Pages, 26 Pytest tests passing; remote push, branch protection & manual UI check pending) |
 | **Phase 2** | Event Management & REST APIs | Pending |
 | **Phase 3** | AI Integration & Three-Agent Workflow | Pending |
 | **Phase 4** | Rule-Based Validation & Correction System | Pending |
@@ -51,7 +51,8 @@
 | **P1-02** | Create `.env.example`, `requirements.txt`, `pyproject.toml`, `run.py`, and Flask application factory (`Config`, structured logging, `/api/v1/health`) | Critical | Phase 1 | Backend Engineer | P1-01 | **Completed** | Verified startup validation, `DATABASE_URL` normalization, `ProxyFix`, `run.py`, `/api/v1/health`, and log redaction via `tests/test_app_startup.py` (9 passed) |
 | **P1-03** | Configure PostgreSQL, SQLAlchemy, and Flask-Migrate (Alembic); implement `users` table migration | Critical | Phase 1 | Database Engineer | P1-02 | **Completed** | Verified `flask --app run db current` (`152666695aa9`) and `psql \d users` (`uuid` PK, `ix_users_lower_email`, `TIMESTAMPTZ`) |
 | **P1-04** | Implement registration, login, logout, session security, Argon2id hashing, CSRF, rate limiting, profile/settings, error pages, and reusable UI components | Critical | Phase 1 | Backend + Frontend Engineer | P1-03 | **Completed** | Verified via `pytest` (25/25 tests passing across auth, CSRF, rate limit, error pages, and HTML/static UI). Manual browser UI testing pending user verification |
-| **P1-05** | Build public landing page (`/`), smooth-scroll navigation, and apply Official Agent Trio Design System (`#6C151E`, `#0F3D3A`, `#F5DABF`) across all templates | High | Phase 1 | Frontend Engineer | P1-04 | **Completed** | Verified via `test_public_homepage_sections_links_and_official_design_system` and full `pytest` suite (`25 passed`); manual visual review pending user verification |
+| **P1-05** | Build public landing page (`/`), smooth-scroll navigation, and apply Official Agent Trio Design System (`#6C151E`, `#0F3D3A`, `#F5DABF`) across all templates | High | Phase 1 | Frontend Engineer | P1-04 | **Completed** | Verified via `test_public_homepage_sections_links_and_official_design_system` and full `pytest` suite (`26 passed`); manual visual review pending user verification |
+| **P1-06** | Add silent 3D craft, `prefers-reduced-motion` support, and 6 real-world pages (`/terms`, `/privacy`, `/cookies`, `/security`, `/faq`, `/roadmap`) | Medium | Phase 1 | Frontend Engineer | P1-05 | **Completed** | Verified all 6 routes, footer links, register consent links, and 3D/reveal assets via `pytest` (`26 passed`); manual visual review pending user verification |
 
 ---
 
