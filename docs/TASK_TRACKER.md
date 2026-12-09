@@ -1,7 +1,7 @@
 # Task Tracker — Agent Trio (PromptWars-x-syntax-squad)
 
 > **Last Updated:** 2026-12-09
-> **Current Phase:** Phase 1 Complete (Foundation & Auth Verified) — Ready for Phase 2 upon approval
+> **Current Phase:** Phase 2 Complete (Event CRUD & REST APIs Verified) — Ready for Phase 3 upon approval
 > **Rule:** Never mark a task as `Completed` without verifying actual files, behaviour, or test results in the workspace. Initial status for all unimplemented tasks is `Pending`.
 
 ---
@@ -20,7 +20,7 @@
 |---|---|---|
 | **Phase 0** | Documentation, Requirements & Open Decisions | Blueprint complete (`P0-01`); stakeholder decisions `DEC-01`..`DEC-05` pending |
 | **Phase 1** | Foundation, GitHub, Flask, PostgreSQL, Migrations & Auth | **Completed** (local Git + `origin` remote configured, Flask factory, `run.py`, PostgreSQL `users`, Auth, Official Design System + Public Homepage + 6 Trust/Info Pages, 26 Pytest tests passing; remote push, branch protection & manual UI check pending) |
-| **Phase 2** | Event Management & REST APIs | Pending |
+| **Phase 2** | Event Management & REST APIs | **Completed** (`events` migration `01effa8bc910`, `/api/events` & `/api/v1/events` CRUD, Event Dashboard/Create/Detail/Edit/Delete UI, 33/33 Pytest tests passing; manual UI check pending) |
 | **Phase 3** | AI Integration & Three-Agent Workflow | Pending |
 | **Phase 4** | Rule-Based Validation & Correction System | Pending |
 | **Phase 5** | Frontend & Dashboard | Pending |
@@ -36,7 +36,7 @@
 |---|---|---|---|---|---|---|---|
 | **DOC-001** | Inspect workspace and initialize `docs/PROJECT_PLAN.md`, `docs/TASK_TRACKER.md`, and `docs/CHANGELOG.md` | High | Phase 0 | Documentation Manager | None | **Completed** | Verified empty workspace and created all three documentation files on 2026-12-09 |
 | **P0-01** | Prepare complete Agent Trio architectural blueprint, proposed PostgreSQL schema, Mermaid ER diagram, AI architecture, edge-case matrix, UI/UX specs, and phase roadmap in `docs/PROJECT_PLAN.md` | Critical | Phase 0 | Architect / Documentation Manager | DOC-001 | **Completed** | All sections from project specification documented, Confirmed/Proposed/TBD clearly tagged, and cross-checked across all three `docs/` files on 2026-12-09 |
-| **P0-02** | Finalize AI provider and initial AI model selection (`DEC-01`, `DEC-02`) | Critical | Phase 0 | Architect / AI Engineer | P0-01 | **Pending** | Chosen provider/model recorded in `PROJECT_PLAN.md` with confirmed JSON output and pricing/quota parameters |
+| **P0-02** | Finalize AI provider (`DEC-01`: **Confirmed Groq**) and initial Groq model selection (`DEC-02`) | Critical | Phase 0 | Architect / AI Engineer | P0-01 | **Pending** | `DEC-01` confirmed as Groq; specific initial model (`DEC-02`) and token/quota parameters remain pending before Phase 3 |
 | **P0-03** | Finalize cloud hosting provider and managed PostgreSQL target (`DEC-03`) | High | Phase 0 | QA / Deployment Engineer | P0-01 | **Pending** | Cloud platform and PostgreSQL service documented in `PROJECT_PLAN.md` |
 | **P0-04** | Decide MVP async execution model (`DEC-04`: synchronous vs. Redis worker) and default currency (`DEC-05`) | Medium | Phase 0 | Architect / Backend Engineer | P0-01 | **Pending** | Execution strategy and default ISO currency code confirmed in `PROJECT_PLAN.md` |
 
@@ -61,9 +61,9 @@
 
 | ID | Description | Priority | Phase | Assigned Role | Dependencies | Status | Acceptance Criteria |
 |---|---|---|---|---|---|---|---|
-| **P2-01** | Implement `events` SQLAlchemy model & migration with `NUMERIC(12, 2)`, `TIMESTAMPTZ`, `JSONB`, and ownership exclusivity `CHECK` | Critical | Phase 2 | Database Engineer | P1-03 | **Pending** | Migration succeeds; DB rejects events with both or neither `owner_user_id` and `organization_id` (`TC-EV-01`) |
-| **P2-02** | Implement Pydantic schemas and `/api/v1/events` CRUD endpoints with personal ownership & input validation | Critical | Phase 2 | Backend Engineer | P1-04, P2-01 | **Pending** | CRUD endpoints enforce ownership, reject past dates/non-positive budgets/guests (`TC-IN-01`..`04`), and pass API tests |
-| **P2-03** | Build standardized REST JSON envelope, error handler middleware, and initial event list/create/edit UI views | High | Phase 2 | Backend + Frontend Engineer | P2-02 | **Pending** | All API errors return consistent JSON; users can create, view, edit, and delete personal events with confirmation |
+| **P2-01** | Implement `events` SQLAlchemy model & migration with `NUMERIC(12, 2)`, `TIMESTAMPTZ`, `CHECK` constraints, and owner/date indexes | Critical | Phase 2 | Database Engineer | P1-03 | **Completed** | Verified `01effa8bc910_create_events_table.py`, `psql \d events`, and `test_event_database_check_constraints_enforced`. Note: Org ownership (`organization_id` + mutual-exclusivity `CHECK`) deferred to Phase 6 (`P6-01`) |
+| **P2-02** | Implement Pydantic schemas and `/api/events` (`/api/v1/events`) CRUD endpoints with ownership & input validation | Critical | Phase 2 | Backend Engineer | P1-04, P2-01 | **Completed** | Verified via `tests/test_events.py` (CRUD, validation, `409` duplicate check, `401` auth, `403` IDOR, `400` CSRF) |
+| **P2-03** | Build standardized REST JSON envelope, Event Dashboard, Create/Detail/Edit views, and Delete confirmation modal | High | Phase 2 | Backend + Frontend Engineer | P2-02 | **Completed** | Verified via `test_html_event_crud_workflow` and full `pytest` suite (`33 passed`); manual browser UI review pending |
 
 ---
 

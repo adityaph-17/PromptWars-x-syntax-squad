@@ -2,7 +2,7 @@
 
 > **Workspace:** `/Users/aditya/Documents/project/PromptWars-x-syntax-squad`
 > **Last Verified Against Codebase:** 2026-12-09
-> **Current Project Phase:** Phase 0 — Planning & Documentation Only (No application code, packages, configurations, or database schemas have been implemented yet.)
+> **Current Project Phase:** Phase 2 Complete (Auth, Reusable UI, Public Homepage & Trust Pages, and Event CRUD/REST APIs verified). Phase 3+ AI features remain planned.
 
 ---
 
@@ -22,8 +22,8 @@ Every architectural choice, feature, and technical specification in this documen
 
 | ID | Decision Topic | Impacted Areas | Current State |
 |---|---|---|---|
-| **DEC-01** | AI Provider selection (e.g., OpenAI, Anthropic, Google Gemini, or local/self-hosted endpoint) | `AI_PROVIDER`, adapter driver, rate limits, pricing model | **TBD – Decision Required** |
-| **DEC-02** | Initial AI Model selection (single model shared across all three agents initially) | `AI_MODEL`, token budget, JSON mode support, latency | **TBD – Decision Required** |
+| **DEC-01** | AI Provider selection | `AI_PROVIDER`, adapter driver, rate limits, pricing model | **Confirmed: Groq** (for upcoming Phase 3; not yet integrated) |
+| **DEC-02** | Initial AI Model selection (single Groq model shared across all three agents initially) | `AI_MODEL`, token budget, JSON mode support, latency | **TBD – Decision Required** |
 | **DEC-03** | Cloud Deployment Provider & Managed PostgreSQL host | Hosting, CI/CD, secrets, TLS, backup strategy | **TBD – Decision Required** |
 | **DEC-04** | Async Execution Mechanism for MVP (synchronous HTTP vs. background thread/Redis worker) | `REDIS_URL`, AI Progress UI polling, request timeouts | **TBD – Decision Required** (Redis optional initially) |
 | **DEC-05** | Default Currency & Localization Rules | `budget_items`, `events` currency column, UI formatting | **TBD – Decision Required** |
@@ -101,7 +101,7 @@ Interactive Dashboard
 | Testing | Pytest | **Confirmed** | Unit, integration, mocked AI workflow, security tests |
 | Version Control | Git + GitHub | **Confirmed** | Feature branches + PR review workflow |
 | Deployment | Cloud hosting | **Confirmed** | Specific vendor is **TBD – Decision Required** |
-| AI Provider & Model | — | **TBD – Decision Required** | Do not hardcode provider-specific assumptions |
+| AI Provider & Model | Groq (Provider) / Model **TBD** | **Confirmed Provider / TBD Model** | Groq confirmed for Phase 3; adapter remains provider-independent |
 | Background Queue | Redis + Worker | **Proposed (Optional)** | Optional initially; introduce if async jobs are needed |
 
 ---
@@ -252,8 +252,8 @@ Interactive Dashboard
 | **Auth** | `GET /api/v1/auth/me` · `PATCH /api/v1/auth/me` | View / update profile | Authenticated |
 | **Orgs** | `POST /api/v1/orgs` · `GET /api/v1/orgs` | Create / list user's organizations | Authenticated |
 | **Orgs** | `GET /api/v1/orgs/<org_id>/members` · `POST` · `PATCH` · `DELETE` | Manage members & roles | Org `Owner` / `Admin` (view: `Member`) |
-| **Events** | `GET /api/v1/events` · `POST /api/v1/events` | List accessible events / create event | Authenticated (Org `Admin`/`Owner` for org events, or `Member` if allowed) |
-| **Events** | `GET /api/v1/events/<event_id>` · `PATCH` · `DELETE` | View / edit / delete event | Event Owner or Org Role |
+| **Events** | `GET /api/events` (`GET /api/v1/events`) · `POST /api/events` (`POST /api/v1/events`) | List owned events / create personal event (**Implemented Phase 2**) | Authenticated owner (Org RBAC in Phase 6) |
+| **Events** | `GET /api/events/<id>` · `PUT/PATCH /api/events/<id>` · `DELETE /api/events/<id>` (and `/api/v1/events/<id>`) | View / edit / delete owned event (**Implemented Phase 2**) | Event Owner (Org RBAC in Phase 6) |
 | **AI Runs** | `POST /api/v1/events/<event_id>/generate` | Trigger 3-agent plan generation | Event Editor (`Owner`/`Admin`) |
 | **AI Runs** | `GET /api/v1/agent-runs/<run_id>` | Poll run status, attempts & agent logs | Event Viewer |
 | **Plans** | `GET /api/v1/events/<event_id>/plans` | List all plan versions for event | Event Viewer |
@@ -602,8 +602,8 @@ LOG_LEVEL=INFO
 |---|---|---|
 | 0. **Public Landing Page (`/`)** | Hero, About (3-agent model), Services (honest status badges), How It Works (6 steps), Contact/Footer, auth links | **Implemented (Phase 1)** |
 | 1. **Login / Registration** | Accessible email/password forms, password visibility toggle, inline validation errors, clear alerts | **Implemented (Phase 1)** |
-| 2. **Main Dashboard** | Phase 1 placeholder live; full event cards, timeline, Chart.js budget chart, and review summary planned | **Placeholder (Phase 1) / Full (Phase 5)** |
-| 3. **Event Creation / Details** | Structured form (type, dates, TZ, guests, budget, location, preferences, personal vs. org owner), edit & confirmed delete actions | **Planned (Phase 2)** |
+| 2. **Main Dashboard** | Event list cards, summary stats, create CTA, and delete modal live; Chart.js budget chart & AI review planned | **Event Dashboard (Phase 2) / Full Analytics (Phase 5)** |
+| 3. **Event Creation / Details** | Structured form (name, type, date, start/end or duration, TZ, guests, budget, currency, location, description), edit & confirmed delete | **Implemented (Phase 2)** (Org ownership in Phase 6) |
 | 4. **AI Generation Progress** | Real-time/polled stage indicator (`Mastermind → Workhorse → Rule Check → Devil's Advocate → Attempt N/3`), cancel/retry handling | **Planned (Phase 5)** |
 | 5. **Agent Execution History** | Chronological audit table of `agent_runs` and expandable `agent_logs` (attempt #, latency, token usage, validation outcome) | **Planned (Phase 5)** |
 | 6. **Schedule View** | Chronological timeline sorted by `start_at`, item-type badges (`setup`, `activity`, `break`, `teardown`), conflict highlights, inline add/edit/delete | **Planned (Phase 5)** |

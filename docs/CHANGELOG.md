@@ -8,7 +8,40 @@ All notable documentation, architecture, database, and implementation changes to
 
 ## [Unreleased]
 
-- *Phase 2+ features (Event Management, AI Three-Agent Workflow, Rule Validation, Team RBAC) remain planned and unimplemented.*
+- *Phase 3+ features (Groq Three-Agent AI Workflow, Rule Validation, Plan Versioning, Team RBAC) remain planned and unimplemented.*
+
+---
+
+## [0.4.0] - 2026-12-09 (Phase 2 — Event Management & Core REST APIs)
+
+### Added
+- **Database Model & Migration (`events`):**
+  - Implemented `Event` SQLAlchemy model (`app/models/event.py`) with `UUID` PK, `owner_user_id` FK (`ON DELETE CASCADE`), `NUMERIC(12, 2)` `budget_total`, `TIMESTAMPTZ` `start_at`/`end_at`/`created_at`/`updated_at`, check constraints (`ck_events_end_after_start`, `ck_events_guest_count_positive`, `ck_events_budget_positive`, `ck_events_valid_status`), and indexes (`ix_events_owner_user_id`, `ix_events_start_at`, `ix_events_owner_start`, unique `ix_events_owner_unique_title_start`).
+  - Added and applied Alembic migration `migrations/versions/01effa8bc910_create_events_table.py`.
+- **Backend Validation, Service & REST APIs:**
+  - Added Pydantic schemas (`EventCreateInput`, `EventPatchInput`, `EVENT_TYPES`) in `app/schemas/event.py` supporting date + start/end time or duration in minutes, ISO datetimes, Decimal budget validation, and future-date enforcement.
+  - Added ownership-enforced service functions in `app/services/event_service.py` (`list_user_events`, `get_user_event`, `create_event`, `update_event`, `delete_event`, `merge_patch_with_event`).
+  - Added authenticated, CSRF-protected REST endpoints at both `/api/events` and `/api/v1/events` (`GET`, `POST`, `GET /<id>`, `PUT/PATCH /<id>`, `DELETE /<id>`) in `app/routes/api_v1.py`.
+- **Event Management UI:**
+  - Added reusable `choice_select_field` and `textarea_field` Jinja macros in `app/templates/components/_macros.html` and responsive event styles in `app/static/css/main.css`.
+  - Replaced the Phase 1 dashboard placeholder (`app/templates/dashboard/index.html`) with the live Event Dashboard (summary metrics, event cards, empty state, and delete confirmation modal).
+  - Created `app/templates/events/form.html` (shared Create/Edit view) and `app/templates/events/detail.html` (Event Details view + Phase 3 AI Planning Studio preview without Groq integration), wired via `/events`, `/events/new`, `/events/<id>`, `/events/<id>/edit`, and `/events/<id>/delete` in `app/routes/web.py`.
+- **Automated Testing:**
+  - Added `tests/test_events.py` covering API/v1 CRUD, validation edge cases, `409` duplicate events, `401`/`403` IDOR protection, CSRF rejection, PostgreSQL check constraints, and full HTML CRUD workflow (total: 33 passing tests).
+
+### Modified
+- Updated `app/models/user.py` (`events` relationship), `app/models/__init__.py`, `app/schemas/__init__.py`, `app/services/__init__.py`, `app/routes/__init__.py`, `app/__init__.py` (`api_events_bp`), and `app/templates/components/_header.html` (active nav highlighting for `/events*`).
+- Updated `app/templates/home/index.html` and `app/templates/pages/roadmap.html` to reflect Event Planning as `Available Now`.
+- Updated `docs/PROJECT_PLAN.md` (`DEC-01` Groq confirmation, `/api/events` endpoints, Screen status), and `docs/TASK_TRACKER.md` (`P2-01`, `P2-02`, `P2-03`).
+
+### Fixed
+- *None.*
+
+### Database Changes
+- Created `events` table (`01effa8bc910`) linked to `users(id)` with `NUMERIC(12, 2)`, `TIMESTAMPTZ`, check constraints, and indexes.
+
+### Removed
+- *None.*
 
 ---
 
