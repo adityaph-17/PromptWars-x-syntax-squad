@@ -66,10 +66,8 @@ def _client_rate_limit_key(email: str) -> str:
 
 @web_bp.get("/")
 def index():
-    """Route visitors to dashboard if signed in, otherwise login."""
-    if load_current_user() is not None:
-        return redirect(url_for("web.dashboard"))
-    return redirect(url_for("web.login"))
+    """Public Agent Trio homepage."""
+    return render_template("home/index.html")
 
 
 @web_bp.route("/register", methods=["GET", "POST"])

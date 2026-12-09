@@ -5,6 +5,58 @@ from __future__ import annotations
 from tests.conftest import extract_csrf_token
 
 
+def test_public_homepage_sections_links_and_official_design_system(client, csrf_client):
+    css_resp = client.get("/static/css/main.css")
+    assert css_resp.status_code == 200
+    css_text = css_resp.get_data(as_text=True)
+    assert "#6C151E" in css_text
+    assert "#0F3D3A" in css_text
+    assert "#F5DABF" in css_text
+    assert "#7958F5" not in css_text
+    assert "#101426" not in css_text
+
+    home_resp = client.get("/")
+    assert home_resp.status_code == 200
+    html = home_resp.get_data(as_text=True)
+
+    # All 5 required homepage sections
+    for section_id in ('id="home"', 'id="about"', 'id="services"', 'id="how-it-works"', 'id="contact"'):
+        assert section_id in html
+
+    # Header navigation and existing auth route links
+    assert "/login" in html
+    assert "/register" in html
+    assert "#about" in html
+    assert "#services" in html
+    assert "#how-it-works" in html
+    assert "#contact" in html
+
+    # Honest status labeling & three agents
+    assert "Mastermind" in html
+    assert "Workhorse" in html
+    assert "Devil&#39;s Advocate" in html or "Devil's Advocate" in html
+    assert "Available Now" in html
+    assert "Planned" in html
+
+    # Authenticated users can still visit / and see Dashboard navigation
+    token = csrf_client()
+    client.post(
+        "/register",
+        data={
+            "csrf_token": token,
+            "full_name": "Landing Tester",
+            "email": "landing@example.com",
+            "timezone": "UTC",
+            "password": "Password123",
+            "confirm_password": "Password123",
+        },
+    )
+    authed_home = client.get("/")
+    assert authed_home.status_code == 200
+    authed_html = authed_home.get_data(as_text=True)
+    assert "/dashboard" in authed_html
+
+
 def test_login_and_register_render_accessible_password_toggle(client):
     css_resp = client.get("/static/css/main.css")
     assert css_resp.status_code == 200

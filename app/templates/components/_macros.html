@@ -133,3 +133,38 @@
   <span><span class="spinner" aria-hidden="true"></span> {{ label }}</span>
 </div>
 {% endmacro %}
+
+{% macro section_heading(eyebrow, title, subtitle=none, align='left') %}
+<div class="section-header {{ 'section-header--center' if align == 'center' else '' }}">
+  <span class="section-eyebrow">{{ eyebrow }}</span>
+  <h2 class="section-title">{{ title }}</h2>
+  {% if subtitle %}
+  <p class="section-subtitle">{{ subtitle }}</p>
+  {% endif %}
+</div>
+{% endmacro %}
+
+{% macro feature_card(title, description, status_label='Planned', status_variant='neutral') %}
+<article class="feature-card">
+  <div>
+    <div class="feature-card-top">
+      <h3 class="feature-card-title">{{ title }}</h3>
+      {{ badge(status_label, variant=status_variant) }}
+    </div>
+    <p class="feature-card-desc">{{ description }}</p>
+  </div>
+</article>
+{% endmacro %}
+
+{% macro agent_card(role_tag, name, summary, responsibilities, accent='bordeaux') %}
+<article class="agent-card {{ 'agent-card--green' if accent == 'green' else '' }}">
+  <span class="agent-card-role">{{ role_tag }}</span>
+  <h3 class="agent-card-title">{{ name }}</h3>
+  <p class="agent-card-summary">{{ summary }}</p>
+  <ul class="agent-card-list">
+    {% for item in responsibilities %}
+    <li>{{ item }}</li>
+    {% endfor %}
+  </ul>
+</article>
+{% endmacro %}

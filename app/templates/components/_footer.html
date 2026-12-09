@@ -1,6 +1,49 @@
 <footer class="site-footer">
-  <div class="container footer-inner">
-    <span>Agent Trio &mdash; AI-Powered Event Planning &amp; Management System</span>
-    <span>Phase 1 Foundation &middot; Core Auth &amp; Platform Architecture</span>
+  <div class="container">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="{{ url_for('web.index') }}">
+          <span class="brand-mark" aria-hidden="true">AT</span>
+          <span>Agent Trio</span>
+        </a>
+        <p class="footer-desc">
+          AI-Powered Event Planning and Management System combining three specialized AI agents with deterministic backend validation.
+        </p>
+      </div>
+
+      <div>
+        <h3 class="footer-heading">Navigation</h3>
+        <ul class="footer-links">
+          <li><a href="{{ url_for('web.index') }}#home">Home</a></li>
+          <li><a href="{{ url_for('web.index') }}#about">About</a></li>
+          <li><a href="{{ url_for('web.index') }}#services">Services</a></li>
+          <li><a href="{{ url_for('web.index') }}#how-it-works">How It Works</a></li>
+          <li><a href="{{ url_for('web.index') }}#contact">Contact</a></li>
+        </ul>
+      </div>
+
+      <div>
+        <h3 class="footer-heading">Account &amp; Repository</h3>
+        <ul class="footer-links">
+          {% if current_user %}
+            <li><a href="{{ url_for('web.dashboard') }}">Dashboard</a></li>
+            <li><a href="{{ url_for('web.profile') }}">Profile &amp; Settings</a></li>
+          {% else %}
+            <li><a href="{{ url_for('web.login') }}">Login</a></li>
+            <li><a href="{{ url_for('web.register') }}">Sign Up</a></li>
+          {% endif %}
+          <li>
+            <a href="https://github.com/adityaph-17/PromptWars-x-syntax-squad" target="_blank" rel="noopener noreferrer">
+              GitHub Repository
+            </a>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="footer-bottom">
+      <span>&copy; 2026 Agent Trio &middot; PromptWars-x-syntax-squad</span>
+      <span>Phase 1 Foundation Active &middot; Auth &amp; Core Platform</span>
+    </div>
   </div>
 </footer>

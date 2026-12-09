@@ -41,6 +41,15 @@
       toggle.setAttribute("aria-expanded", expanded ? "false" : "true");
       nav.classList.toggle("is-open", !expanded);
     });
+
+    nav.querySelectorAll("a.nav-link").forEach(function (link) {
+      link.addEventListener("click", function () {
+        if (nav.classList.contains("is-open")) {
+          nav.classList.remove("is-open");
+          toggle.setAttribute("aria-expanded", "false");
+        }
+      });
+    });
   }
 
   function initAlertDismiss() {
