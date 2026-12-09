@@ -12,6 +12,29 @@ All notable documentation, architecture, database, and implementation changes to
 
 ---
 
+## [0.3.3] - 2026-12-09 (macOS Dock Header & Expressive Royal Bento UI)
+
+### Added
+- Replaced standard top navbar with a floating frosted-glass **macOS Dock** header (`app/templates/components/_header.html`, `initMacosDock()` in `app/static/js/main.js`) featuring icon-labeled Dock items, spring magnification, active indicator dot, and neighbor-lift wave interaction.
+- Added reusable `macos_window_bar` and `squircle_icon` macros in `app/templates/components/_macros.html` and applied macOS desktop window chrome across the Hero preview, Login, Register, Dashboard, Profile, and Contact panels.
+- Added interactive segmented studio preview tabs (`Planning Trio`, `Sample Timeline`, `Budget Split`) in `app/templates/home/index.html` (`initStudioTabs()` in `app/static/js/main.js`).
+
+### Modified
+- Upgraded `app/static/css/main.css` with high-contrast Bento spotlight surfaces (Deep Green `#0F3D3A` and Velvet Bordeaux `#6C151E` blocks against `#F5DABF` Cream and `#FFFFFF` windows), 3D squircle icon badges, and ambient radial backdrop depth.
+- Updated `tests/test_ui_components.py` to verify macOS Dock, window chrome, and studio tab behavior (26/26 Pytest tests passing).
+- Updated `docs/TASK_TRACKER.md` (`P1-07`).
+
+### Fixed
+- *None.*
+
+### Database Changes
+- *None.*
+
+### Removed
+- *None.*
+
+---
+
 ## [0.3.2] - 2026-12-09 (Silent 3D Craft & Real-World Informational Pages)
 
 ### Added

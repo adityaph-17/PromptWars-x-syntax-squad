@@ -167,6 +167,56 @@
     });
   }
 
+  function initMacosDock() {
+    var dockItems = Array.prototype.slice.call(
+      document.querySelectorAll("[data-dock-item]")
+    );
+    if (!dockItems.length) return;
+
+    function clearNeighbors() {
+      dockItems.forEach(function (el) {
+        el.classList.remove("is-dock-hovered", "is-dock-neighbor");
+      });
+    }
+
+    dockItems.forEach(function (item, index) {
+      item.addEventListener("mouseenter", function () {
+        clearNeighbors();
+        item.classList.add("is-dock-hovered");
+        if (dockItems[index - 1]) {
+          dockItems[index - 1].classList.add("is-dock-neighbor");
+        }
+        if (dockItems[index + 1]) {
+          dockItems[index + 1].classList.add("is-dock-neighbor");
+        }
+      });
+      item.addEventListener("mouseleave", clearNeighbors);
+    });
+  }
+
+  function initStudioTabs() {
+    var tabButtons = document.querySelectorAll("[data-studio-tab]");
+    var panes = document.querySelectorAll("[data-studio-pane]");
+    if (!tabButtons.length || !panes.length) return;
+
+    tabButtons.forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var target = btn.getAttribute("data-studio-tab");
+        tabButtons.forEach(function (b) {
+          var active = b === btn;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        panes.forEach(function (pane) {
+          pane.classList.toggle(
+            "is-active",
+            pane.getAttribute("data-studio-pane") === target
+          );
+        });
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initPasswordToggles();
     initMobileNav();
@@ -174,5 +224,7 @@
     initLoadingForms();
     initConfirmModal();
     initScrollReveal();
+    initMacosDock();
+    initStudioTabs();
   });
 })();

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/_macros.html" import agent_card, alert, badge, button, feature_card, section_heading %}
+{% from "components/_macros.html" import agent_card, alert, badge, button, feature_card, macos_window_bar, section_heading %}
 
 {% block title %}Agent Trio — Thoughtful Event Planning, Verified{% endblock %}
 {% block main_class %}app-main--landing{% endblock %}
@@ -42,42 +42,92 @@
       </div>
 
       <div class="trio-showcase" data-reveal>
-      <aside class="trio-diagram" aria-label="The Three-Planner Collaboration Preview">
-        <div class="trio-diagram-header">
-          <h2 class="trio-diagram-title">Your Planning Trio</h2>
-          {{ badge('Guided Review', variant='info') }}
-        </div>
-        <div class="trio-nodes">
-          <div class="trio-node">
-            <span class="trio-node-step" aria-hidden="true">I</span>
-            <div>
-              <h3 class="trio-node-title">Mastermind &mdash; The Strategist</h3>
-              <p class="trio-node-text">Maps your occasion into clear priorities, milestones, and essential needs.</p>
+        <aside class="trio-diagram" aria-label="Agent Trio macOS Event Studio Preview" style="padding: 0; overflow: hidden;">
+          {{ macos_window_bar('Agent Trio · Planning Studio', badge_label='Preview', badge_variant='info') }}
+
+          <div style="padding: 1.35rem 1.5rem 1.5rem;">
+            <div class="macos-segmented" role="tablist" aria-label="Planning Preview Views">
+              <button type="button" class="macos-seg-btn is-active" role="tab" aria-selected="true" data-studio-tab="trio">Planning Trio</button>
+              <button type="button" class="macos-seg-btn" role="tab" aria-selected="false" data-studio-tab="timeline">Sample Timeline</button>
+              <button type="button" class="macos-seg-btn" role="tab" aria-selected="false" data-studio-tab="budget">Budget Split</button>
+            </div>
+
+            <div class="studio-pane is-active" data-studio-pane="trio" role="tabpanel">
+              <div class="trio-nodes">
+                <div class="trio-node">
+                  <span class="trio-node-step" aria-hidden="true">I</span>
+                  <div>
+                    <h3 class="trio-node-title">Mastermind &mdash; The Strategist</h3>
+                    <p class="trio-node-text">Maps your occasion into clear priorities, milestones, and essential needs.</p>
+                  </div>
+                </div>
+                <div class="trio-node">
+                  <span class="trio-node-step" aria-hidden="true">II</span>
+                  <div>
+                    <h3 class="trio-node-title">Workhorse &mdash; The Planner</h3>
+                    <p class="trio-node-text">Crafts your day-of timeline, budget breakdown, resource list, and checklist.</p>
+                  </div>
+                </div>
+                <div class="trio-node">
+                  <span class="trio-node-step" aria-hidden="true">III</span>
+                  <div>
+                    <h3 class="trio-node-title">Devil's Advocate &mdash; The Reviewer</h3>
+                    <p class="trio-node-text">Spots hidden gaps, tight turnarounds, and potential risks before you book.</p>
+                  </div>
+                </div>
+                <div class="trio-node trio-node--gate">
+                  <span class="trio-node-step" aria-hidden="true">&check;</span>
+                  <div>
+                    <h3 class="trio-node-title">Automated Sanity Check</h3>
+                    <p class="trio-node-text">Double-checks every cost total, time slot, and guest limit automatically.</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="studio-pane" data-studio-pane="timeline" role="tabpanel">
+              <div class="timeline-preview-row">
+                <span class="timeline-preview-time">09:00 &ndash; 10:30</span>
+                <span class="timeline-preview-label">Venue Setup &amp; Sound Check</span>
+                {{ badge('Buffer', variant='info') }}
+              </div>
+              <div class="timeline-preview-row">
+                <span class="timeline-preview-time">11:00 &ndash; 12:30</span>
+                <span class="timeline-preview-label">Guest Welcome &amp; Opening Session</span>
+                {{ badge('Scheduled', variant='success') }}
+              </div>
+              <div class="timeline-preview-row">
+                <span class="timeline-preview-time">12:30 &ndash; 13:30</span>
+                <span class="timeline-preview-label">Catered Luncheon Break</span>
+                {{ badge('Break', variant='neutral') }}
+              </div>
+              <div class="timeline-preview-row">
+                <span class="timeline-preview-time">16:30 &ndash; 17:30</span>
+                <span class="timeline-preview-label">Closing &amp; Venue Teardown</span>
+                {{ badge('No Overlaps', variant='success') }}
+              </div>
+            </div>
+
+            <div class="studio-pane" data-studio-pane="budget" role="tabpanel">
+              <div class="budget-meter">
+                <div class="budget-meter-head"><span>Venue &amp; Space</span><span>40% · Estimate</span></div>
+                <div class="budget-meter-track"><div class="budget-meter-fill" style="width: 40%;"></div></div>
+              </div>
+              <div class="budget-meter">
+                <div class="budget-meter-head"><span>Catering &amp; Hospitality</span><span>35% · Estimate</span></div>
+                <div class="budget-meter-track"><div class="budget-meter-fill budget-meter-fill--green" style="width: 35%;"></div></div>
+              </div>
+              <div class="budget-meter">
+                <div class="budget-meter-head"><span>Program &amp; Equipment</span><span>15% · Estimate</span></div>
+                <div class="budget-meter-track"><div class="budget-meter-fill" style="width: 15%;"></div></div>
+              </div>
+              <div class="budget-meter" style="margin-bottom: 0;">
+                <div class="budget-meter-head"><span>Emergency Buffer</span><span>10% · Protected</span></div>
+                <div class="budget-meter-track"><div class="budget-meter-fill budget-meter-fill--green" style="width: 10%;"></div></div>
+              </div>
             </div>
           </div>
-          <div class="trio-node">
-            <span class="trio-node-step" aria-hidden="true">II</span>
-            <div>
-              <h3 class="trio-node-title">Workhorse &mdash; The Planner</h3>
-              <p class="trio-node-text">Crafts your day-of timeline, budget breakdown, resource list, and checklist.</p>
-            </div>
-          </div>
-          <div class="trio-node">
-            <span class="trio-node-step" aria-hidden="true">III</span>
-            <div>
-              <h3 class="trio-node-title">Devil's Advocate &mdash; The Reviewer</h3>
-              <p class="trio-node-text">Spots hidden gaps, tight turnarounds, and potential risks before you book.</p>
-            </div>
-          </div>
-          <div class="trio-node trio-node--gate">
-            <span class="trio-node-step" aria-hidden="true">&check;</span>
-            <div>
-              <h3 class="trio-node-title">Automated Sanity Check</h3>
-              <p class="trio-node-text">Double-checks every cost total, time slot, and guest limit automatically.</p>
-            </div>
-          </div>
-        </div>
-      </aside>
+        </aside>
       </div>
     </div>
   </section>
@@ -91,7 +141,7 @@
         'Coordinating venues, catering, schedules, guests, and budgets by hand easily leads to overspending and missed details. Quick single-step suggestions often miscalculate costs or overlook real-world timing.'
       ) }}
 
-      <div class="about-problem-box">
+      <div class="about-problem-box about-problem-box--green" data-reveal>
         <h3 class="about-problem-title">Three Perspectives, One Cohesive Plan</h3>
         <p class="feature-card-desc">
           Instead of relying on one rushed draft, Agent Trio separates big-picture strategy, detailed scheduling, and critical review. Every cost estimate is clearly labeled—never disguised as a confirmed vendor quote—and checked against your real limits.
@@ -108,7 +158,8 @@
             'Identifies dependencies and advance preparations',
             'Sets balanced priorities across your entire budget'
           ],
-          accent='bordeaux'
+          accent='bordeaux',
+          icon='compass'
         ) }}
 
         {{ agent_card(
@@ -120,7 +171,8 @@
             'Prepares category budgets with clear estimate labels',
             'Creates prioritized checklists with helpful deadlines'
           ],
-          accent='green'
+          accent='green',
+          icon='layers'
         ) }}
 
         {{ agent_card(
@@ -132,7 +184,8 @@
             'Sends focused improvements back for refinement',
             'Prevents approval until critical issues are resolved'
           ],
-          accent='bordeaux'
+          accent='bordeaux',
+          icon='shield'
         ) }}
       </div>
     </div>
@@ -152,49 +205,58 @@
           'Account & Profile',
           'Create your personal account, manage your profile and timezone, and keep your workspace secure.',
           status_label='Available Now',
-          status_variant='success'
+          status_variant='success',
+          icon='user',
+          highlighted=true
         ) }}
         {{ feature_card(
           'Event Planning',
           'Organize events with clear dates, guest counts, locations, preferences, and shared team access.',
           status_label='Coming Soon',
-          status_variant='neutral'
+          status_variant='neutral',
+          icon='calendar'
         ) }}
         {{ feature_card(
           'Budget Allocation',
           'Clear category-by-category cost breakdowns separating early estimates from confirmed vendor quotes.',
           status_label='Coming Soon',
-          status_variant='neutral'
+          status_variant='neutral',
+          icon='budget'
         ) }}
         {{ feature_card(
           'Schedule Generation',
           'Thoughtful timelines covering setup, main moments, guest breaks, and smooth teardown.',
           status_label='Coming Soon',
-          status_variant='neutral'
+          status_variant='neutral',
+          icon='clock'
         ) }}
         {{ feature_card(
           'Task Checklist',
           'Prioritized to-dos with deadlines so every host and teammate knows what comes next.',
           status_label='Coming Soon',
-          status_variant='neutral'
+          status_variant='neutral',
+          icon='checklist'
         ) }}
         {{ feature_card(
           'Resource Planning',
           'Clear lists of equipment, spaces, and staffing connected directly to your event schedule.',
           status_label='Coming Soon',
-          status_variant='neutral'
+          status_variant='neutral',
+          icon='layers'
         ) }}
         {{ feature_card(
           'Risk Identification',
           'Proactive alerts on tight transitions, missing buffers, or overlooked essentials before booking.',
           status_label='Coming Soon',
-          status_variant='neutral'
+          status_variant='neutral',
+          icon='alert'
         ) }}
         {{ feature_card(
           'Plan Validation & Review',
           'Automatic checks on budget totals, timing overlaps, and capacity before you approve a plan.',
           status_label='Coming Soon',
-          status_variant='neutral'
+          status_variant='neutral',
+          icon='shield'
         ) }}
       </div>
     </div>
@@ -247,14 +309,14 @@
         </article>
       </div>
 
-      <div class="workflow-guarantee">
+      <div class="workflow-guarantee workflow-guarantee--bordeaux" data-reveal>
         <div>
           <strong>Built for Trust:</strong> A plan is never marked verified while important issues remain unresolved.
         </div>
         {% if current_user %}
-          {{ button('Open Dashboard', href=url_for('web.dashboard'), variant='secondary', size='sm') }}
+          <a class="btn btn-cream btn-sm" href="{{ url_for('web.dashboard') }}">Open Dashboard</a>
         {% else %}
-          {{ button('Create Your Account', href=url_for('web.register'), variant='primary', size='sm') }}
+          <a class="btn btn-cream btn-sm" href="{{ url_for('web.register') }}">Create Your Account</a>
         {% endif %}
       </div>
     </div>
@@ -263,36 +325,39 @@
   {# 5. Contact Section #}
   <section id="contact" class="landing-section landing-section--subtle">
     <div class="container">
-      <div class="contact-card">
-        <div>
-          <span class="section-eyebrow">Get in Touch</span>
-          <h2 class="section-title contact-title">Follow Progress or Open Your Account</h2>
-          <p class="section-subtitle">
-            Agent Trio is actively growing. Follow project updates on our official GitHub page, or create your account today.
-          </p>
-        </div>
+      <div class="macos-window" data-reveal>
+        {{ macos_window_bar('Agent Trio · Connect & Resources') }}
+        <div class="contact-card" style="border: 0; border-radius: 0; box-shadow: none;">
+          <div>
+            <span class="section-eyebrow">Get in Touch</span>
+            <h2 class="section-title contact-title">Follow Progress or Open Your Account</h2>
+            <p class="section-subtitle">
+              Agent Trio is actively growing. Follow project updates on our official GitHub page, or create your account today.
+            </p>
+          </div>
 
-        <div class="hero-actions contact-actions">
-          <a
-            class="btn btn-outline btn-md"
-            href="{{ url_for('web.faq') }}"
-          >
-            Help &amp; FAQ
-          </a>
-          <a
-            class="btn btn-outline btn-md"
-            href="https://github.com/adityaph-17/PromptWars-x-syntax-squad"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Project Updates on GitHub
-          </a>
-          {% if current_user %}
-            {{ button('Go to Dashboard', href=url_for('web.dashboard'), variant='primary', size='md') }}
-          {% else %}
-            {{ button('Sign Up', href=url_for('web.register'), variant='primary', size='md') }}
-            {{ button('Login', href=url_for('web.login'), variant='secondary', size='md') }}
-          {% endif %}
+          <div class="hero-actions contact-actions">
+            <a
+              class="btn btn-outline btn-md"
+              href="{{ url_for('web.faq') }}"
+            >
+              Help &amp; FAQ
+            </a>
+            <a
+              class="btn btn-outline btn-md"
+              href="https://github.com/adityaph-17/PromptWars-x-syntax-squad"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Project Updates on GitHub
+            </a>
+            {% if current_user %}
+              {{ button('Go to Dashboard', href=url_for('web.dashboard'), variant='primary', size='md') }}
+            {% else %}
+              {{ button('Sign Up', href=url_for('web.register'), variant='primary', size='md') }}
+              {{ button('Login', href=url_for('web.login'), variant='secondary', size='md') }}
+            {% endif %}
+          </div>
         </div>
       </div>
     </div>

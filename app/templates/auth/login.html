@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/_macros.html" import button, form_field, password_field %}
+{% from "components/_macros.html" import button, form_field, macos_window_bar, password_field %}
 
 {% block title %}Sign In — Agent Trio{% endblock %}
 
@@ -10,7 +10,8 @@
     <p class="page-subtitle">Access your workspace and account settings.</p>
   </div>
 
-  <section class="card">
+  <section class="card macos-window">
+    {{ macos_window_bar('Sign In · Agent Trio') }}
     <div class="card-body">
       <form class="form-stack" method="post" action="{{ url_for('web.login') }}" data-loading-form novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

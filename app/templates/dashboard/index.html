@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/_macros.html" import badge, button, empty_state %}
+{% from "components/_macros.html" import badge, button, empty_state, macos_window_bar %}
 
 {% block title %}Dashboard — Agent Trio{% endblock %}
 
@@ -17,14 +17,8 @@
 </div>
 
 <div class="grid grid-2">
-  <section class="card">
-    <div class="card-header">
-      <div>
-        <h2 class="card-title">Your Event Studio</h2>
-        <p class="card-subtitle">Guided planning and budget workspace</p>
-      </div>
-      {{ badge('Coming Soon', variant='info') }}
-    </div>
+  <section class="card macos-window">
+    {{ macos_window_bar('Your Event Studio', badge_label='Coming Soon', badge_variant='info') }}
     <div class="card-body">
       {{ empty_state(
         'Your event planning studio is on its way',
@@ -35,14 +29,8 @@
     </div>
   </section>
 
-  <section class="card">
-    <div class="card-header">
-      <div>
-        <h2 class="card-title">What Is Coming Next</h2>
-        <p class="card-subtitle">Upcoming tools for your workspace</p>
-      </div>
-      {{ badge('Preview', variant='neutral') }}
-    </div>
+  <section class="card macos-window">
+    {{ macos_window_bar('What Is Coming Next', badge_label='Preview', badge_variant='neutral') }}
     <div class="card-body">
       <ul class="roadmap-list">
         <li class="roadmap-item">

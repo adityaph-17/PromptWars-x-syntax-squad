@@ -23,7 +23,13 @@ def test_public_homepage_sections_links_and_official_design_system(client, csrf_
     for section_id in ('id="home"', 'id="about"', 'id="services"', 'id="how-it-works"', 'id="contact"'):
         assert section_id in html
 
-    # Header navigation and existing auth route links
+    # Header navigation, macOS Dock, segmented hero preview, and existing auth route links
+    assert "dock-shell" in html
+    assert "data-dock-item" in html
+    assert "macos-window-bar" in html
+    assert 'data-studio-tab="trio"' in html
+    assert 'data-studio-tab="timeline"' in html
+    assert 'data-studio-tab="budget"' in html
     assert "/login" in html
     assert "/register" in html
     assert "#about" in html
@@ -81,6 +87,8 @@ def test_informational_and_legal_pages_render_with_shared_design(client):
 
     js_text = client.get("/static/js/main.js").get_data(as_text=True)
     assert "initScrollReveal" in js_text
+    assert "initMacosDock" in js_text
+    assert "initStudioTabs" in js_text
 
     css_text = client.get("/static/css/main.css").get_data(as_text=True)
     assert "prefers-reduced-motion" in css_text

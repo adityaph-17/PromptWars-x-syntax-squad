@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/_macros.html" import button, form_field, password_field, select_field %}
+{% from "components/_macros.html" import button, form_field, macos_window_bar, password_field, select_field %}
 
 {% block title %}Create Account — Agent Trio{% endblock %}
 
@@ -10,7 +10,8 @@
     <p class="page-subtitle">Set up your Agent Trio workspace profile.</p>
   </div>
 
-  <section class="card">
+  <section class="card macos-window">
+    {{ macos_window_bar('Create Account · Agent Trio') }}
     <div class="card-body">
       <form class="form-stack" method="post" action="{{ url_for('web.register') }}" data-loading-form novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

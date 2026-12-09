@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "components/_macros.html" import badge, button, form_field, password_field, select_field %}
+{% from "components/_macros.html" import badge, button, form_field, macos_window_bar, password_field, select_field %}
 
 {% block title %}Profile &amp; Settings — Agent Trio{% endblock %}
 
@@ -15,13 +15,8 @@
 </div>
 
 <div class="grid grid-2">
-  <section class="card">
-    <div class="card-header">
-      <div>
-        <h2 class="card-title">Account Profile</h2>
-        <p class="card-subtitle">Signed in as {{ user.email }}</p>
-      </div>
-    </div>
+  <section class="card macos-window">
+    {{ macos_window_bar('Account Profile · ' ~ user.email) }}
     <div class="card-body">
       <form class="form-stack" method="post" action="{{ url_for('web.profile') }}" data-loading-form novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -51,13 +46,8 @@
     </div>
   </section>
 
-  <section class="card">
-    <div class="card-header">
-      <div>
-        <h2 class="card-title">Security &amp; Password</h2>
-        <p class="card-subtitle">Update your password regularly to keep your account secure.</p>
-      </div>
-    </div>
+  <section class="card macos-window">
+    {{ macos_window_bar('Security & Password') }}
     <div class="card-body">
       <form class="form-stack" method="post" action="{{ url_for('web.profile') }}" data-loading-form novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
